@@ -1,0 +1,59 @@
+# Macintosh Wallpaper Studio
+
+[简体中文](README.md) · **English**
+
+Make animated Macintosh-style wallpapers with pixel icons, bitmap lettering, and color gradients. Play them full screen in your browser or use them as a screen saver on your Mac.
+
+[Open the studio](https://macintosh.mirato66.cloud/) · [Watch the screen saver tour](https://macintosh.mirato66.cloud/Macintosh-Live.html) · [Try the pixel fonts](https://macintosh.mirato66.cloud/Macintosh-Type.html) · [User guide in Chinese](docs/guide.md)
+
+[![Three presets showing classic icons in violet, a welcome window in sky blue, and a retro clock in golden yellow](docs/preview.png)](https://macintosh.mirato66.cloud/)
+
+## Make your first wallpaper
+
+The editor and Mac plug-in use Simplified Chinese. The labels below match what you’ll see on screen.
+
+1. **Personalize the greeting.** Choose **你好，Mac** (Hello, Mac) from the 15 presets and type your name. Click **Aa** to switch between classic and monospaced pixel fonts. Drag the slider to change the font size.
+2. **Arrange the icons.** Try **经典图标** (Classic Icons) and press **T** for a top-down view. Drag icons into place or draw a new one on the 32 × 32 grid. Presets marked **可添加** let you add icons. In **仅替换** presets, you can swap the icons in the existing slots.
+3. **Set the wallpaper in motion.** Press **T** to return to the preview. Under **屏保动效** (Screen Saver Effects), choose **消散重组** (Dissolve and Reassemble) or **波浪扫过** (Wave). For an interactive effect, select **鼠标互动 → 拨散像素** and move the pointer to scatter the pixels. Press **F** for full screen and use `[` and `]` to adjust playback from 0.25× to 4×.
+
+## Save your work
+
+Open **导出壁纸** (Export Wallpaper) and choose a format.
+
+| What you want to do | Export option |
+| --- | --- |
+| Set a desktop or phone background | **静态图片** — PNG or JPG, up to 5,120 pixels on the long edge |
+| Play offline or keep editing on another device | **动态网页** — a single HTML file containing the design and its interactive player |
+| Loop the animation in a video | **循环视频** — MP4 or WebM at 30 fps, depending on browser support |
+| Play the animation when your Mac is idle | **Mac 屏保** — a ZIP file containing the plug-in, your named HTML file, and installation instructions |
+
+Image processing, rendering, and export happen on your device. Drafts and favorites stay in the current browser. Before switching devices or clearing browser data, export an HTML file. To resume editing, choose **我的收藏 → 导入动态网页** (Favorites → Import HTML).
+
+## Use multiple designs on your Mac
+
+1. Choose **导出壁纸 → Mac 屏保** and enter a name under **作品名称**, such as `Moonlight Radio`.
+2. Unzip the download and double-click `Macintosh-Studio.saver` to install it. Select **Macintosh Studio** in your Mac’s screen saver settings.
+3. Open the screen saver options, click **选择动态网页…** (Choose HTML Files), and select `Moonlight Radio.html`. Click **导入** (Import), then **保存** (Save).
+
+For each new design, export just the HTML file. You can import several files at once. To switch designs, choose one under **当前作品** (Current Design) and click **保存**. The plug-in numbers different designs that share a name. It stores up to 32 designs with a combined limit of 1.5 MiB of design data. Each imported HTML file can be up to 5 MiB.
+
+The plug-in targets macOS 13 or later on Apple silicon and Intel Macs. The prebuilt plug-in uses an ad hoc signature and has not been notarized by Apple. macOS may block installation. If that happens, open the HTML file in a browser and press **F** for full screen. Use the browser for mouse interactions, too. Moving the mouse exits the macOS screen saver.
+
+## Run locally
+
+With Node.js and npm installed, run these commands from the repository root.
+
+```sh
+npm ci
+npm run dev -- --port 5184
+```
+
+Open the [local studio](http://127.0.0.1:5184/). Run `npm test` for unit tests and `npm run build` to generate the offline editor at `dist/index.html`, the standalone player, and the font sampler.
+
+On a Mac with Xcode Command Line Tools installed, the build also compiles and verifies the universal screen saver plug-in and embeds it in the editor. Run the build once before testing Mac exports on the development server. On other platforms, image, HTML, and video exports work without a prebuilt plug-in.
+
+The editor uses React, TypeScript, and Vite. It renders with WebGL and falls back to Canvas 2D. The Mac plug-in uses Objective-C, ScreenSaver, and WebKit. The [development notes in Chinese](docs/guide.md#本地开发) cover additional browser tests.
+
+## Inspiration
+
+The Macintosh screen saver in macOS inspired this project. [Basic Apple Guy’s collection of screenshots](https://basicappleguy.com/haberdashery/macintoshwallpapers) served as a visual reference. The project draws the icons, windows, bitmap lettering, and animations in code. This independent project is unaffiliated with Apple.

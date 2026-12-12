@@ -1,5 +1,7 @@
 # Macintosh Wallpaper Studio
 
+**简体中文** · [English](README.en.md)
+
 用像素图标、点阵字和渐变色，做一张会动的 Macintosh 风格壁纸。可以在浏览器里全屏播放，也可以导入 Mac 作为系统屏保。
 
 [打开壁纸工坊](https://macintosh.mirato66.cloud/) · [全屏巡游示例](https://macintosh.mirato66.cloud/Macintosh-Live.html) · [像素字样张](https://macintosh.mirato66.cloud/Macintosh-Type.html) · [使用指南](docs/guide.md)
