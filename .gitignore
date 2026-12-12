@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.vite/
+.DS_Store
+*.log
+/.vercel/
+/Macintosh-Studio.zip
+.env
+.env.*
+!.env.example

@@ -1,0 +1,43 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { macPackage } from '../src/art/macPackage'
+import assert from 'node:assert/strict'
+import { readArtworkFile } from '../src/art/document'
+import { compose } from '../src/art/compose'
+import { preset } from '../src/art/design'
+
+const app=await readFile('dist/index.html','utf8')
+const player=await readFile('dist/Macintosh-Live.html','utf8')
+const specimens=await readFile('dist/Macintosh-Type.html','utf8')
+assert.ok(specimens.includes('href="./index.html"') && specimens.includes('原版转换'))
+for (const page of [app,player,specimens]) {
+  assert.ok(page.includes('<!doctype html>'))
+  assert.doesNotMatch(page,/<script\b[^>]*\bsrc\s*=/i)
+  assert.doesNotMatch(page,/<link\b[^>]+href=["'](?!data:)/i)
+  assert.doesNotMatch(page,/<(img|iframe|audio|video)\s+src=["'](?!data:|blob:)/i)
+  assert.doesNotMatch(page,/@vite\/client|\/src\/main\.tsx|virtual:player/)
+}
+assert.ok(app.includes('third-party-notices'))
+const file=new File([player],'Macintosh-Live.html',{type:'text/html'})
+const parsed=await readArtworkFile(file)
+const expected={...preset(0),move:'tour' as const,spectrum:true}
+assert.deepEqual(parsed.design,expected)
+assert.equal(parsed.elapsed,0)
+const fixed=new Date('2026-01-02T09:41Z')
+assert.deepEqual(compose(parsed.design,fixed).map.data,compose(expected,fixed).map.data)
+await assert.rejects(readArtworkFile(new File([app],'index.html')),/工坊导出/)
+await assert.rejects(readArtworkFile(new File([''],'blank.html')),/工坊导出/)
+console.log('All three HTML files are self-contained. The released player imports with identical settings and pixels.')
+
+const saverPath='mac/build/Macintosh-Studio.saver.zip'
+if(existsSync(saverPath)){
+  const base=await readFile(saverPath)
+  assert.ok(app.includes(base.toString('base64')),'Missing built-in Mac module')
+  const path='dist/Macintosh-ScreenSaver.zip'
+  await writeFile(path,macPackage(base,player))
+  if(process.platform==='darwin'){
+    execFileSync('/usr/bin/unzip',['-tq',path],{stdio:'inherit'})
+    assert.equal(execFileSync('/usr/bin/unzip',['-p',path,'Macintosh-Live.html'],{encoding:'utf8'}),player)
+  }
+}

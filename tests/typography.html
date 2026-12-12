@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>像素字样张 · Macintosh 壁纸工坊</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#212129;background:#f6f6f8;font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:988px;padding:30px 24px 48px;margin:auto}
+nav,header,.examples{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+nav{justify-content:space-between;color:#636370;font-size:13px}
+a{color:#5551b1;text-decoration:none}
+h1{margin:18px 0 0;font-size:28px;letter-spacing:-1px}
+header{justify-content:space-between;margin-bottom:15px}
+p{color:#696975;margin:3px 0 0}
+input,button{font:inherit;color:inherit;border:1px solid #dedee5;background:white;border-radius:9px}
+input{padding:8px 12px;width:115px;font-weight:580}
+button{padding:5px 10px;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:#544bb5;background:#eceafc;border-color:#cbc5ff}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+figure{margin:0;border-radius:16px;padding:18px;background:white;display:grid;gap:13px;justify-items:center;align-content:center}
+figcaption{color:#666673;font-size:13px}
+canvas{max-width:100%;height:auto;display:block;image-rendering:pixelated}
+#marks canvas{background:#f2f0fd;border-radius:8px}
+h2{font-size:16px;margin:26px 0 10px}
+#lines{display:grid;grid-template-columns:70px 1fr;row-gap:12px;align-items:center;padding:16px 20px;background:white;border-radius:14px;color:#767681;font-size:13px}
+#words figure{padding:16px 12px;align-content:space-between}
+#words canvas{border-radius:4px}
+@media(max-width:680px){main{padding:20px 12px}section{gap:6px}figure{padding:10px 6px;border-radius:10px}figcaption{font-size:11px}#words{grid-template-columns:1fr}#lines{grid-template-columns:46px 1fr;padding:12px}.examples{gap:5px}}
+</style>
+</head>
+<body>
+<main>
+<nav><span>Macintosh 壁纸工坊</span><a href="/">打开编辑器 ↗</a></nav>
+<header><div><h1>像素字样张</h1><p>输入 1 至 5 个字，比较每种字形在 32 × 32 网格中的效果。</p></div>
+<div class="examples"><input aria-label="试写" value="Hello" maxlength="5"/><button>Hi</button><button>Mac</button><button>Hello</button><button>WiFi</button><button>1984</button><button>WAVY</button></div></header>
+<section id="marks">
+<figure><canvas></canvas><figcaption>原版转换</figcaption></figure>
+<figure><canvas></canvas><figcaption>经典像素</figcaption></figure>
+<figure><canvas></canvas><figcaption>等宽像素</figcaption></figure>
+</section>
+<h2>欢迎语与字母表</h2>
+<div id="lines"></div>
+<h2>预设中的效果</h2>
+<section id="words"></section>
+</main>
+<script type="module" src="./typography-check.ts"></script>
+</body>
+</html>

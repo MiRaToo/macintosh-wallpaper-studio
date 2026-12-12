@@ -1,0 +1,125 @@
+import { PALETTES, period, type Design, type Layout, type Palette } from './design'
+import { type Plane } from './compose'
+
+export type RGB = [number, number, number]
+function rgb(hex: string): RGB {
+  return [parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255]
+}
+function blend(a: string,b: string, t: number): RGB {
+  const first=rgb(a), last=rgb(b)
+  return first.map((v,i)=>v+(last[i]-v)*t) as RGB
+}
+
+export function colors(d: Design, seconds: number) {
+  let a = d.palette, b = a, f = 0
+  if(d.spectrum) {
+    const sequence = [0,1,2,8,3,4,9,5,11].map(i => PALETTES[i])
+    const index = sequence.findIndex(p => p.name === d.palette.name)
+    const list: Palette[] = index < 0 ? [d.palette,...sequence] : [...sequence.slice(index),...sequence.slice(0,index)]
+    const n = (seconds / period(d)) % 1 * list.length
+    a = list[Math.floor(n)]
+    b = list[(Math.floor(n)+1)%list.length]
+    f = n % 1
+    f = f*f*(3-2*f)
+  }
+  return { light:blend(a.light,b.light,f), base:blend(a.base,b.base,f), ink:blend(a.ink,b.ink,f) }
+}
+
+export function camera(d: Design, plane: Plane, time: number, aspect: number) {
+  const phase = (time/period(d)) % 1
+  const a = phase * 2 * Math.PI
+  let angle = d.angle, scale = 1
+  let x = d.x, y = d.y
+  const r = plane.travel
+  const fit=(layout:string)=>{
+    if(['hello','time','write','focus','patterns'].includes(layout))return Math.max(1,aspect*.54)
+    if(layout==='desktop'||layout==='control'||layout==='paint')return Math.max(1,aspect*.54,1.25-aspect*.2)
+    return Math.max(.6,Math.min(1.25,Math.sqrt(aspect/1.77778)))
+  }
+  let view = plane.span*fit(d.layout)
+  if (plane.stops) {
+    const stops=plane.stops
+    const index=Math.floor(phase*stops.length)
+    const current=stops[index], next=stops[(index+1)%stops.length]
+    const p=phase*stops.length-index
+    const t=p-.93*Math.sin(p*2*Math.PI)/(2*Math.PI)
+    const end=next.x+(index===stops.length-1?plane.map.width:0)
+    x+=current.x+(end-current.x)*t
+    y+=5*Math.sin(a*stops.length)
+    angle*=(index%2===1?-1:1)*Math.cos(p*Math.PI)
+    view=current.span*fit(current.layout)*(1-t)+next.span*fit(next.layout)*t
+    scale=1-.15*Math.sin(p*Math.PI)**2
+  } else if (d.move === 'wander') {
+    x += 9 * r * Math.sin(a)
+    y += 4.5 * r * Math.sin(2*a)
+    angle += r * 2.4 * Math.sin(a)
+    scale = 1 + .04 * Math.sin(a)
+  } else if (d.move === 'slide') {
+    x += plane.map.width * phase
+    y += 4 * r * Math.sin(a)
+  } else {
+    scale = 1 + .125*Math.sin(a)
+    angle += 3.5*Math.sin(a)
+    x += 2 * Math.sin(a*2)
+  }
+  // Keep a favourite readable on phone crops as well as wide displays.
+  const span = view / (scale * d.size / 100)
+  const rad = angle*Math.PI/180
+  return { span, cos:Math.cos(rad), sin:Math.sin(rad), x,y, squash:.805, tilt:.135 }
+}
+export type Camera = ReturnType<typeof camera>
+
+export function pointOnPlane(cam: Camera, dx: number, dy: number) {
+  const perspective = cam.span/(1 + dy*cam.tilt)
+  const px = dx * perspective, py = dy * perspective / cam.squash
+  return { x:px*cam.cos + py*cam.sin, y:py*cam.cos - px*cam.sin }
+}
+
+// These are workspace units, kept out of Design, undo history and exports.
+export type TopView = {zoom:number;panX:number;panY:number;guide?:boolean}
+export const homeView:TopView={zoom:1,panX:0,panY:0}
+export function zoomView(view:TopView,zoom:number,x=0,y=0):TopView {
+  const clamped=Math.max(.5,Math.min(4,zoom))
+  if(clamped===view.zoom)return view
+  // Keep the point below the fingers stationary on a trackpad pinch.
+  const shift=1-view.zoom/clamped
+  return {...view,zoom:clamped,panX:view.panX+x*shift,panY:view.panY+y*shift}
+}
+// Single panels open with the complete composition visible. Repeating
+// arrangements use the entire workspace and may extend beyond its edges.
+export const boardSize:Partial<Record<Layout,[number,number]>>={
+  hello:[214,138], time:[216,136], paint:[224,160], control:[206,158],
+  desktop:[224,168], write:[224,168], patterns:[180,128],
+}
+export function boardDimensions(layout:Layout,span:number):[number,number] {
+  return boardSize[layout]??(layout==='focus'?[span*1.04,span*.64]:[span*1.36,span*.93])
+}
+export function topCamera(layout:Layout,plane:Plane,frame:Camera,ratio:number,view:TopView,outputRatio:number):Camera {
+  const [width,height]=boardDimensions(layout,plane.span)
+  const free=layout==='scatter'||layout==='grid'
+  let span=Math.max(width,ratio*height)
+  if(view.guide){
+    // Fit the entire real crop, including tall phone wallpapers, without
+    // changing the wallpaper's own camera or the user's temporary pan.
+    const x=free?0:frame.x-plane.map.width*Math.round(frame.x/plane.map.width)
+    const y=free?0:frame.y-plane.map.height*Math.round(frame.y/plane.map.height)
+    for(const dx of [-.5,.5])for(const dy of [-.5,.5]){
+      const p=pointOnPlane(frame,dx,dy/outputRatio)
+      span=Math.max(span,2.12*Math.abs(p.x+x),2.12*Math.abs(p.y+y)*ratio)
+    }
+  }
+  return {
+    span:span/view.zoom,cos:1,sin:0,squash:1,tilt:0,
+    x:(free?frame.x:0)+view.panX, y:(free?frame.y:0)+view.panY,
+  }
+}
+
+// Project the four corners of the tilted output back onto the flat sheet.
+// The result uses coordinates in [0,1] relative to the editing canvas.
+export function frameCorners(frame:Camera,ratio:number,top:Camera,workspaceRatio:number){
+  const half=.5/ratio
+  return [[-.5,-half],[.5,-half],[.5,half],[-.5,half]].map(([dx,dy])=>{
+    const pt=pointOnPlane(frame,dx,dy)
+    return [.5+(pt.x+frame.x-top.x)/top.span,.5+(pt.y+frame.y-top.y)*workspaceRatio/top.span]
+  })
+}
