@@ -1,10 +1,11 @@
-import { atJoin } from './timeline'
+import { activeControls, atRegion, sample } from './score'
+import { atJoin, projectTime } from './timeline'
 import { locate, sceneSeconds } from './playlist'
 import { actionTime, insidePaper, penCursor, curtain, dragGesture, gesture, type Gesture } from './story'
 import { playlist, shotLength } from './design'
 import { pose } from './actors'
 import { compose, hit, patternKey, type Plane } from './compose'
-import { clipCamera, colors, pointOnPlane, topCamera, type TopView, type Camera, type RGB } from './camera'
+import { scoreCamera, clipCamera, colors, pointOnPlane, topCamera, type TopView, type Camera, type RGB } from './camera'
 import { aspect, type Design } from './design'
 import { FRAGMENT, VERTEX } from './shaders'
 import { clipMotion, resolveClips } from './tracks'
@@ -273,6 +274,8 @@ export class Surface {
     if(this.lost || width<1 || height<1) return
     const program=d
     const frames=playlist(program)
+    const score=frames&&!top?program.score:undefined
+    const time=frames&&score?projectTime(frames,seconds,program.speed):0
     const at=locate(program,seconds)
     if(frames){
       d=at.design
@@ -281,6 +284,8 @@ export class Surface {
     const base=d
     const fraction=frames?at.local/shotLength(d):actionTime(d,seconds)/20
     if(!top)d=resolveClips(base,fraction)
+    const artwork=d
+    if(score?.pointer)d={...d,...activeControls({pointer:score.pointer},time)}
     const phase=d.script?fraction*20:0
     if(this.scene&&(phase<this.lastPhase||this.currentIndex!==at.index||this.scene!==base||d.pointer!==this.currentPointer||top))this.resetGesture()
     this.currentPointer=d.pointer??'ripple'
@@ -291,7 +296,7 @@ export class Surface {
     if(top&&d.script)d={...d,script:false}
     const t=top?0:seconds
     const stamp=top?new Date(Math.floor(now.getTime()/60000)*60000):now
-    const key = Object.values(pose(d,stamp,t)).join(',')+'|'+patternKey(d,stamp,t,ratio)+(this.engine instanceof ClassicRenderer?'/'+d.gap:'')
+    const key = Object.values(pose(d,stamp,t)).join(',')+'|'+patternKey(d.script===artwork.script?artwork:d,stamp,t,ratio)+(this.engine instanceof ClassicRenderer?'/'+d.gap:'')
     if(this.key!==key || !this.layer) {
       this.layer=compose(d,stamp,t,ratio)
       this.tick=-1
@@ -312,12 +317,18 @@ export class Surface {
     const {canvas}=this
     if (canvas.width !== width) canvas.width = width
     if (canvas.height !== height) canvas.height = height
-    this.frame=clipCamera(top?d:base,this.layer,seconds,ratio,fraction)
+    this.frame=frames&&score&&(score.move||score.cameraSpeed)?scoreCamera(frames,score,time,d,this.layer,ratio):clipCamera(top?d:base,this.layer,seconds,ratio,fraction)
     if(this.engine instanceof ClassicRenderer)this.frame.tilt=0
     this.current=top?topCamera(d.layout,this.layer,this.frame,width/height,top,ratio):this.frame
     const cut=frames&&!top&&!framing?atJoin(frames,at.index,at.local):undefined
     const ramp=frames?cut?.ramp:!top&&(d.cuts?.length||d.framing||d.script||d.move==='track')?curtain(d,seconds):undefined
-    const fx=fields(top||framing?undefined:clipMotion(d,seconds,fraction,interaction),ramp)
+    const motion=top||framing?undefined:clipMotion(d,seconds,fraction,interaction)
+    if(motion&&score?.effect){
+      const r=atRegion(score.effect,time)
+      motion.effect=r?.effect??'off'
+      motion.phase=r?(sample(r,time) as number)/100:0
+    }
+    const fx=fields(motion,ramp)
     const alpha=cut?.opacity??1
     const finish=top?{...d,relief:0}:alpha<1?{...d,relief:d.relief*alpha,strength:d.strength*alpha}:d
     this.engine.paint(finish,this.layer,this.current,paper(d,seconds,frames,cut),fx)

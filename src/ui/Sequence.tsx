@@ -9,12 +9,12 @@ import Gallery from './Gallery'
 import type { Saved } from '../state'
 
 type Props={
-  transport:Transport;
+  transport:Transport; example:()=>void;
   onPicking:(picking:boolean)=>void; program:Design; index:number; saved:Saved[]
   update:Update
   solo:()=>void; selectPreset:(n:number)=>void
 }
-export default function Sequence({transport,onPicking,program,index,saved,update,solo,selectPreset}:Props){
+export default function Sequence({transport,example,onPicking,program,index,saved,update,solo,selectPreset}:Props){
   const [picker,setPicker]=useState<'add'|'replace'|null>(null)
   function show(value:typeof picker){
     onPicking(!!value)
@@ -22,7 +22,8 @@ export default function Sequence({transport,onPicking,program,index,saved,update
   }
   const frames=playlist(program)
   const active=frames?.[index]
-  const classic=()=>update(classicSequence(program.ratio),0)
+  const classic=()=>update(classicSequence(program.ratio),0,undefined,undefined,true)
+  const demo=<button className="small-link" onClick={example} title="打开一分钟四轨示例，可撤销">跨幕示例</button>
   const current=()=>update([...(program.sequence??[]),asScene(program)],program.sequence?.length??0)
   const full=(program.sequence?.length??0)>=24
   return <section className="arrangement">
@@ -34,14 +35,14 @@ export default function Sequence({transport,onPicking,program,index,saved,update
       </div>
       {!frames&&<div className="sequence-start">
         <button className="small-link" disabled={full} onClick={current}><Plus size={14}/>加入编排</button>
-        <button className="small-link" onClick={classic}><Clapperboard size={15}/>六幕示例</button>
+        <button className="small-link" onClick={classic}><Clapperboard size={15}/>六幕示例</button>{demo}
       </div>}
       {frames&&<small>{frames.length} 幕 · 播放 {Number(period(program).toFixed(1))} 秒</small>}
     </div>
     {!frames?<Gallery selected={program.preset} select={selectPreset} count={activeIds(program).length}/>:active&&<>
       <div className="scene-head">
         <button className="small-link" disabled={full} onClick={()=>show('add')}><Plus size={15}/>添加预设</button>
-        <button className="small-link" onClick={classic}>六幕示例</button>
+        <button className="small-link" onClick={classic}>六幕示例</button>{demo}
         <div className="scene-tools">
           {([-1,1] as const).map(step=>{
             const next=index+step, label=step<0?'前移':'后移'

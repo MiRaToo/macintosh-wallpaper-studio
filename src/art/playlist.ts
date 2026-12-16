@@ -25,7 +25,7 @@ export function demoDesign(ratio:Ratio='16:10'){
 }
 
 export function asScene(d:Design):Design {
-  const {sequence,solo,...frame}=d
+  const {sequence,solo,score,...frame}=d
   return {...frame,move:frame.move==='tour'?'track':frame.move,shot:shotLength(d),speed:1}
 }
 

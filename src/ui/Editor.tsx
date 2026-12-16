@@ -1,14 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Framing, type CameraTools } from './Framing'
-import { join, schedule, transitions, type Focus, type Transition } from '../art/timeline'
-import { framingAt, type Framing as FramingData } from '../art/framing'
-import { clipAt, type Lane } from '../art/tracks'
+import { TrackPanel } from './Framing'
+import { isLane, type Tools } from './trackTools'
+import { join, transitions, type Focus, type Transition } from '../art/timeline'
+import type { Region } from '../art/score'
+import { type Lane } from '../art/tracks'
 import { sceneName } from '../art/playlist'
 import { actionName } from './SceneActions'
 import { SlidersHorizontal, ChevronDown, ChevronRight, Plus, RotateCcw, Shuffle, Check, Pencil } from 'lucide-react'
 import { shotLength, activeIds, elementOptions, hasText, LAYOUTS, PALETTES, selectedIcons, type Design, type Layout } from '../art/design'
 import { pixelText } from '../art/typography'
-import { Pixel, Range, Popup, FontSize } from './parts'
+import { Pixel, Range, Popup, FontSize, Toggle } from './parts'
 import { type Edit } from '../state'
 import { TimePixel } from './LiveIcons'
 import { isDynamic } from '../art/actors'
@@ -16,7 +17,7 @@ import { Lens, Playback, type MotionChange } from './MotionControls'
 import { Popover } from '@base-ui/react/popover'
 
 type Props={
-  cameraTools:CameraTools;focus:Focus;inspect:(key:Focus)=>void;frames?:Design[];index:number;previewJoin:()=>void;fraction:number
+  tracks?:Tools;focus:Focus;inspect:(key:Focus)=>void;frames?:Design[];index:number;previewJoin:()=>void
   design:Design; edit:Edit; reset:()=>void; randomize:()=>void
   palette:()=>void; library:(id?:string,dynamic?:boolean)=>void; motion:MotionChange
 }
@@ -53,18 +54,15 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
   </Popup>
 }
 
-export default function Editor({cameraTools,focus,inspect,frames,index,previewJoin,fraction,design:d,edit,reset,randomize,palette,library,motion}:Props) {
-  const [copied,copy]=useState<FramingData>()
+export default function Editor({tracks,focus,inspect,frames,index,previewJoin,design:d,edit,reset,randomize,palette,library,motion}:Props) {
+  const [copied,copy]=useState<Partial<Record<Lane,Region>>>({})
   const panels={preset:'画面',move:'镜头',action:'动作',pointer:'互动',effect:'特效',transition:'转场'}
   const panel=focus==='cameraSpeed'?'move':focus
   const aside=useRef<HTMLElement>(null)
-  useLayoutEffect(()=>{if(aside.current)aside.current.scrollTop=0},[focus,index])
+  useLayoutEffect(()=>{if(aside.current)aside.current.scrollTop=0},[focus,isLane(focus)?-1:index])
   const current=frames?.[index]
   const length=shotLength(d)
   const boundary=frames&&join(frames,index)
-  const offset=frames?schedule(frames).spans[index].start:0
-  const cut=current&&['move','cameraSpeed','effect','pointer'].includes(focus)?clipAt(current,focus as Lane,fraction):null
-  const interval=current&&focus==='move'?framingAt(current,fraction):undefined
   const from=(d.actionIn??0)*length,to=(d.actionOut??1)*length
   const label=(t:number)=>Number(t.toFixed(2))+' 秒'
   const icons=selectedIcons(d)
@@ -82,7 +80,7 @@ export default function Editor({cameraTools,focus,inspect,frames,index,previewJo
     <div className="row editor-heading">
       <h2>{current?(index+1)+' · '+sceneName(current):'自定义'}</h2>
       {panel==='preset'?<button className="small-link" onClick={reset}><RotateCcw size={15}/>重置画面</button>:
-        <small className="property-time">{label(length)}</small>}
+        <small className="property-time">{tracks&&isLane(focus)?'全局 · '+label(tracks.total):label(length)}</small>}
     </div>
     <div className="property-tabs" role="group" aria-label="属性分类">
       {(Object.keys(panels) as (keyof typeof panels)[]).filter(key=>frames||key!=='transition').map(key=>
@@ -166,13 +164,12 @@ export default function Editor({cameraTools,focus,inspect,frames,index,previewJo
     </section>
     <button className="button random" onClick={randomize}><Shuffle size={17}/>随机生成</button>
     </div>:<section className="motion-panel editor-motion" key={panel}>
-      {cut&&<small>编排位置 · {label(offset+(interval?.start??cut.at)*length)} – {label(offset+(interval?.end??cut.end)*length)}</small>}
       {current&&panel==='move'&&<div className="binary equal camera-sections">
         <button aria-pressed={focus==='move'} onClick={()=>inspect('move')}>运镜与取景</button>
         <button aria-pressed={focus==='cameraSpeed'} onClick={()=>inspect('cameraSpeed')}>速度与曲线</button>
       </div>}
-      {panel==='move'&&<Lens design={d} change={motion} section={current?(focus==='move'?'move':'speed'):'all'}/>}
-      {current&&focus==='move'&&<Framing {...cameraTools} copied={copied} copy={copy}/>}
+      {tracks&&isLane(focus)&&<TrackPanel tools={tracks} copied={copied[focus]} copy={r=>copy({...copied,[focus]:r})}/>}
+      {!current&&panel==='move'&&<Lens design={d} change={motion}/>}
       {panel==='action'&&actionName(d)&&<div className="motion-group">
         <div className="row"><h4>幕内动作区间</h4><small>{label(to-from)}</small></div>
         <Range label="开始" min={0} max={Math.max(0,to-.1)} step={.1} unit=" 秒" value={Number(from.toFixed(2))}
@@ -181,7 +178,8 @@ export default function Editor({cameraTools,focus,inspect,frames,index,previewJo
           change={t=>motion({actionOut:t/length})}/>
       </div>}
       {panel==='action'&&!actionName(d)&&!icons.some(i=>isDynamic(i.id))&&<small>从图案库添加动态图案，或选择文稿、画板、桌面和控制面板来编辑场景动作。</small>}
-      {(panel==='effect'||panel==='action'||panel==='pointer')&&<Playback design={d} change={motion} section={panel}/>}
+      {(panel==='action'||(!current&&(panel==='effect'||panel==='pointer')))&&<Playback design={d} change={motion} section={panel}/>}
+      {current&&panel==='effect'&&<div className="row">本幕光谱循环<Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>motion({spectrum})}/></div>}
       {panel==='transition'&&boundary&&frames&&<>
         <div className="row"><h4>接到{index===frames.length-1?'开头':'下一幕'}</h4><button className="small-link" onClick={previewJoin}>试播转场</button></div>
         <small>{sceneName(d)} → {sceneName(frames[(index+1)%frames.length])}</small>

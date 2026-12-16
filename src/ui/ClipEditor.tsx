@@ -1,34 +1,41 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { Camera, Gauge, MousePointer2, Sparkles, Scissors, Combine, Play, Pause, PencilLine, Film, Blend, Minus, Plus, SkipBack } from 'lucide-react'
-import type { PreviewRange } from './Framing'
-import { framingAt, mergeMove, splitMove, trimMove, type Trim } from '../art/framing'
+import { Camera, Gauge, MousePointer2, Sparkles, Scissors, Combine, Play, Pause, PencilLine, Film, Blend, Minus, Plus, SkipBack, Diamond } from 'lucide-react'
+import { isLane, names, type PreviewRange, type Tools } from './trackTools'
+import { keyTime, minTime, type Region } from '../art/score'
 import { MOVES, type Design } from '../art/design'
 import { EFFECTS, POINTERS } from '../art/motion'
-import { clipAt, clips, lanes, maxCuts, type Lane, type Cut } from '../art/tracks'
-import { atTime, clamp, join, projectTime, reorder, resize, schedule, transitions, trimBoundary, type Focus } from '../art/timeline'
+import { lanes, type Lane } from '../art/tracks'
+import { atTime, clamp, join, projectTime, reorder, resize, transitions, trimBoundary, type Focus } from '../art/timeline'
 import { locate, sceneName } from '../art/playlist'
 import { actionName } from './SceneActions'
 import { Still } from './parts'
 import './tracks.css'
 
-export type Update=(frames:Design[],index:number,group?:string,phase?:number)=>void
+export type Update=(frames:Design[],index:number,group?:string,phase?:number,resetScore?:boolean)=>void
 export type Transport={
-  loop?:PreviewRange; workspace:ReactNode; elapsed:RefObject<number>;playing:boolean;toggle:()=>void;seek:(index:number,fraction:number)=>void
+  tracks?:Tools; loop?:PreviewRange; workspace:ReactNode; elapsed:RefObject<number>;playing:boolean;toggle:()=>void;seek:(index:number,fraction:number)=>void
   focus:Focus;inspect:(lane:Focus)=>void
 }
 type Props=Transport & {program:Design;frames:Design[];index:number;update:Update}
 const labels={preset:'预设',transition:'转场',move:'镜头运动',cameraSpeed:'镜头速度',effect:'画面特效',pointer:'鼠标互动',action:'场景动作'}
 const icons={preset:Film,transition:Blend,move:Camera,cameraSpeed:Gauge,effect:Sparkles,pointer:MousePointer2,action:PencilLine}
 const rows:Focus[]=['preset','transition',...lanes,'action']
-const choices={move:MOVES,effect:EFFECTS,pointer:POINTERS}
+function regionName(lane:Lane,c:Region){
+  if(lane==='move')return c.move==='fixed'?'手动取景':MOVES[c.move!]
+  if(lane==='effect')return EFFECTS[c.effect!]
+  if(lane==='pointer')return [...new Set(c.keys.map(k=>POINTERS[k.value as keyof typeof POINTERS]))].join(' → ')
+  const rates=c.keys.map(k=>Number((k.value as number).toFixed(2)))
+  const low=Math.min(...rates),high=Math.max(...rates)
+  return (low===high?String(low):low+'–'+high)+'×'
+}
 const sec=(s:number)=>Number(s.toFixed(2))+' 秒'
 const clock=(s:number)=>Math.floor(snap(s)/60)+':'+(snap(s)%60).toFixed(1).padStart(4,'0')
 const snap=(s:number)=>Math.round(s*10)/10
-const isLane=(key:Focus):key is Lane=>lanes.some(l=>key===l)
 const pct=(x:number)=>x*100+'%'
 
-export default function ClipEditor({workspace,loop,program,frames,index,elapsed,playing,toggle,seek,focus,inspect,update}:Props){
-  const {spans,total}=schedule(frames)
+export default function ClipEditor({tracks,workspace,loop,program,frames,index,elapsed,playing,toggle,seek,focus,inspect,update}:Props){
+  const tools=tracks!
+  const {spans,total,r:selected}=tools
   const time=useRef<HTMLInputElement>(null),head=useRef<HTMLDivElement>(null)
   const output=useRef<HTMLOutputElement>(null),scroll=useRef<HTMLDivElement>(null)
   const grid=useRef<HTMLDivElement>(null)
@@ -38,12 +45,24 @@ export default function ClipEditor({workspace,loop,program,frames,index,elapsed,
   const drag=useRef(false)
   const scale=width*zoom/total
   const maxZoom=Math.max(4,Math.min(500,100*total/width))
-  const {frame,length}=spans[index]
+  const {length}=spans[index]
+  const playhead=()=>projectTime(frames,elapsed.current,program.speed)
   const position=()=>clamp(locate(program,elapsed.current).local/length,0,.99999999)
-  const f=position()
-  const selected=isLane(focus)?clipAt(frame,focus,f):undefined
-  const cuts=frame.cuts??[]
-  const minGap=.1/length
+  useEffect(()=>{
+    function key(e:KeyboardEvent){
+      if(!isLane(focus)||e.defaultPrevented||e.repeat||e.ctrlKey||e.metaKey||e.altKey||
+        (e.target instanceof HTMLElement&&e.target.closest('input:not([type=range]),textarea,select,[contenteditable]'))||
+        document.querySelector('[role=dialog]'))return
+      if(e.code==='KeyK'){e.preventDefault();tools.toggleKey(playhead())}
+      if(!playing&&(e.key==='Delete'||e.key==='Backspace')){
+        e.preventDefault()
+        if(tools.inside)tools.toggleKey()
+        else tools.remove()
+      }
+    }
+    window.addEventListener('keydown',key)
+    return ()=>window.removeEventListener('keydown',key)
+  })
   const spanStyle=(start:number,end:number)=>({left:pct(start/total),width:pct((end-start)/total)})
   const step=[.1,.2,.5,1,2,5,10,15,30,60,120,300,600,1800,3600].find(t=>t*scale>=65)??3600
   useLayoutEffect(()=>{
@@ -65,7 +84,7 @@ export default function ClipEditor({workspace,loop,program,frames,index,elapsed,
       if(x<el.scrollLeft||x>el.scrollLeft+el.clientWidth)el.scrollLeft=x-el.clientWidth*.2
     }
   }
-  useLayoutEffect(()=>paint(true),[zoom,index])
+  useLayoutEffect(()=>paint(true),[zoom,index,tools.k])
   useLayoutEffect(()=>paint())
   useEffect(()=>{
     if(!playing)return
@@ -76,30 +95,13 @@ export default function ClipEditor({workspace,loop,program,frames,index,elapsed,
   })
   function seekGlobal(t:number){
     const p=atTime(frames,t)
-    seek(p.index,p.fraction)
+    if(isLane(focus))tools.go(focus,t)
+    else seek(p.index,p.fraction)
   }
   function replace(i:number,patch:Partial<Design>,at:number,group?:string){
     const next=frames.slice()
     next[i]={...next[i],...patch}
     update(next,i,group,at)
-  }
-  function split(){
-    if(!selected||!isLane(focus)||cuts.length>=maxCuts)return
-    let at=snap(position()*length)/length
-    if(at<=selected.at+minGap||at>=selected.end-minGap)at=(selected.at+selected.end)/2
-    if(selected.end-selected.at<2*minGap)return
-    if(focus==='move'){
-      replace(index,splitMove(frame,at),at)
-      return
-    }
-    const entry={lane:focus,value:selected.value,at} as Cut
-    replace(index,{cuts:[...cuts,entry].sort((a,b)=>a.at-b.at)},at)
-  }
-  function merge(){
-    if(!selected)return
-    const at=selected.at||selected.end
-    const next=focus==='move'?mergeMove(frame,at):{cuts:cuts.filter(c=>c.lane!==focus||c.at!==at)}
-    replace(index,next,position())
   }
   function trim(i:number,lane:Lane|'action',n:number,seconds:number){
     const s=spans[i]
@@ -151,30 +153,65 @@ export default function ClipEditor({workspace,loop,program,frames,index,elapsed,
       if(target!==i)update(reorder(frames,i,target),target,undefined,.5)
     })
   }
-  function lensEdit(i:number,mid:number,mode:Trim,delta:number){
-    const {frame,length}=spans[i]
-    const r=framingAt(frame,mid)
-    const current=mode==='end'?r.end:r.start
-    const d=trimMove(frame,mid,mode,snap(current*length+delta)/length)
-    const next=framingAt(d,mid)
-    const point=mode==='start'?next.start:mode==='end'?Math.min(next.end,r.clip.end-1e-7):(next.start+next.end)/2
-    replace(i,d,point,'lens'+mode+mid)
-  }
-  function moveHandle(i:number,mid:number,mode:'start'|'end',at:number,small:boolean){
-    const name=mode==='start'?'入点':'出点'
-    return <button className={'lens-edge lens-'+mode+(small?' outside':'')} style={{left:pct(at)}} title={'运镜'+name+' · '+sec(at*spans[i].length)}
-      aria-label={'第 '+(i+1)+' 幕运镜'+name}
-      onKeyDown={e=>{
-        if(!['ArrowRight','ArrowLeft'].includes(e.key))return
-        e.preventDefault()
-        e.stopPropagation()
-        lensEdit(i,mid,mode,(e.key==='ArrowRight'?1:-1)*(e.shiftKey?1:.1))
-      }}
-      onPointerDown={e=>{
-        inspect('move')
-        seek(i,mid)
-        capture(e,delta=>lensEdit(i,mid,mode,delta))
-      }}/>
+  function regionButtons(lane:Lane,c:Region,n:number){
+    const name=names[lane],text=regionName(lane,c),active=focus===lane&&selected===c
+    const width=(c.end-c.start)*scale,small=width<36
+    const label=name+' '+text+' · '+sec(c.start)+' – '+sec(c.end)
+    function dragRegion(e:PointerEvent<HTMLButtonElement>,mode:'move'|'start'|'end'){
+      const pointer=clamp(e.clientX-grid.current!.getBoundingClientRect().left,0,total*scale)/scale
+      tools.go(lane,clamp(pointer,c.start,c.end-1e-6))
+      const origin=mode==='end'?c.end:c.start
+      const targets=[...spans.map(s=>s.start),total,...tools.items(lane).filter(r=>r!==c).flatMap(r=>[r.start,r.end])]
+      const gesture=String(e.timeStamp)
+      let started=false
+      capture(e,delta=>{
+        if(!started&&Math.abs(delta*scale)<3)return
+        started=true
+        let t=snap(origin+delta)
+        if(!e.altKey){
+          let distance=Math.min(.35,5/scale)
+          for(const edge of targets)for(const to of mode==='move'?[edge,edge-(c.end-c.start)]:[edge]){
+            const diff=Math.abs(to-origin-delta)
+            if(diff<distance){distance=diff;t=to}
+          }
+        }
+        tools.trim(lane,c,mode,t,mode==='move'&&e.shiftKey,gesture)
+      })
+    }
+    function nudge(e:React.KeyboardEvent,mode:'start'|'end'|'move',at:number){
+      if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+      e.preventDefault();e.stopPropagation()
+      tools.trim(lane,c,mode,at+(e.shiftKey?1:.1)*(e.key==='ArrowLeft'?-1:1))
+    }
+    return <Fragment key={n}>
+      <button className={'clip region'+(lane==='move'?' motion-clip':'')+(small?' narrow':'')} style={spanStyle(c.start,c.end)}
+        aria-label={label} aria-pressed={active} title={label+' · 拖动移动，Shift 拖动复制，Option 取消吸附'}
+        onKeyDown={e=>nudge(e,'move',c.start)} onPointerDown={e=>dragRegion(e,'move')}
+        onClick={e=>{if(!e.detail)tools.go(lane,(c.start+c.end)/2)}}>
+        {text}{width>128&&<small> {sec(c.end-c.start)}</small>}
+      </button>
+      {(!small||active)&&(['start','end'] as const).map(mode=>
+        <button key={mode} className={'lens-edge lens-'+mode+(small?' outside':'')} style={{left:pct(c[mode]/total)}}
+          title={sec(c[mode])} aria-label={name+(n+1)+(mode==='start'?'入点':'出点')}
+          onKeyDown={e=>nudge(e,mode,c[mode])} onPointerDown={e=>dragRegion(e,mode)}/>)}
+      {c.keys.map((key,j)=>{
+        const at=keyTime(c,key),edge=j===0||j===c.keys.length-1
+        if(edge&&(!active||width<64))return null
+        return <button key={'k'+j} aria-label={name+(n+1)+' 关键帧 '+(j+1)} title={'关键帧 '+(j+1)+' · '+sec(at)}
+          className={'key-dot'+(edge?' endpoint':'')} aria-pressed={active&&tools.k===j}
+          style={{left:pct(at/total),marginLeft:edge?(j?-16:16):0}}
+          onClick={e=>{if(!e.detail)tools.keyAt(lane,c,j)}}
+          onKeyDown={e=>{
+            if(edge||!['ArrowLeft','ArrowRight'].includes(e.key))return
+            e.preventDefault();e.stopPropagation()
+            tools.retimeKey(lane,c,j,at+(e.shiftKey?1:.1)*(e.key==='ArrowLeft'?-1:1))
+          }}
+          onPointerDown={e=>{
+            tools.keyAt(lane,c,j)
+            capture(e,delta=>{if(!edge&&Math.abs(delta*scale)>2)tools.retimeKey(lane,c,j,snap(at+delta))})
+          }}/>
+      })}
+    </Fragment>
   }
   function changeLength(i:number,value:number){
     inspect('preset')
@@ -204,9 +241,11 @@ export default function ClipEditor({workspace,loop,program,frames,index,elapsed,
       <button aria-label="回到开头" title="回到开头" onClick={()=>seek(0,0)}><SkipBack/></button>
       <button aria-label={playing?'暂停编排':'播放编排'} onClick={toggle}>{playing?<Pause/>:<Play/>}</button>
       <output ref={output}/>
-      <button onClick={split} disabled={!selected||selected.end-selected.at<2*minGap||cuts.length>=maxCuts} title="在播放头处分割当前轨道"><Scissors/>分割</button>
-      <button onClick={merge} disabled={!selected||(!selected.at&&selected.end===1)} title="与相邻片段合并，保留左侧设置"><Combine/>合并</button>
-      <small className="track-tip">{focus==='move'?'拖动两端裁切，拖动中间平移。空白段保持首尾取景。':'拖动预设换序，拉右边缘改时长，拖动转场图标调整过渡时间'}</small>
+      <button onClick={tools.split} disabled={!selected||selected.end-selected.start<2*minTime} title="在播放头处分割当前轨道"><Scissors/>分割</button>
+      <button onClick={tools.merge} disabled={!tools.neighbor} title="合并相邻片段，沿用左段类型"><Combine/>合并</button>
+      {isLane(focus)&&<button onClick={()=>tools.add(playhead())} title="从播放头插入，替换同轨重叠部分"><Plus/>片段</button>}
+      {isLane(focus)&&<button disabled={!selected} onClick={()=>tools.toggleKey(playhead())} title="K · 在播放头增删关键帧"><Diamond/>关键帧</button>}
+      <small className="track-tip">{isLane(focus)?'同轨覆盖 · Shift 拖动复制':'拖动预设换序，拉右边缘改时长，拖动转场调整过渡时间'}</small>
       <div className="zoom-tools">
         {workspace}
         <button aria-label="缩小时间轴" disabled={zoom<=1} onClick={()=>setZoom(Math.max(1,zoom/1.6))}><Minus/></button>
@@ -266,44 +305,13 @@ export default function ClipEditor({workspace,loop,program,frames,index,elapsed,
               </Fragment>
             })}
           </div>
-          {lanes.map(track=><div key={track} className={'track-row lane-'+track}>
-            {spans.map(({frame:d,index:i,start,end,length})=>{
-              const list=clips(d,track)
-              return <div className="track-cell" style={spanStyle(start,end)} key={i}>
-                {list.map(({at,end:to,value},n)=>{
-                  const text=track==='cameraSpeed'?value+'×':(choices[track] as Record<string,string>)[value]
-                  const label=labels[track]+' '+text+' · '+sec(start+at*length)+' – '+sec(start+to*length)
-                  if(track==='move'){
-                    const mid=(at+to)/2
-                    const {start:a,end:b}=framingAt(d,mid)
-                    const active=focus===track&&index===i&&f>=at&&f<to
-                    const small=(b-a)*length*scale<36
-                    const handles=active||(to-at)*length*scale>82
-                    return <Fragment key={n}>
-                      <button className={'clip motion-clip'+(small?' narrow':'')} aria-pressed={active}
-                        style={{left:pct(a),width:pct(b-a)}} aria-label={labels.move+' '+text+' · '+sec(start+a*length)+' – '+sec(start+b*length)} title={text+' · '+sec((b-a)*length)+' · 拖动平移'}
-                        onClick={e=>{if(!e.detail){inspect(track);seek(i,(a+b)/2)}}}
-                        onPointerDown={e=>{
-                          inspect(track)
-                          const rect=e.currentTarget.getBoundingClientRect()
-                          seek(i,a+(b-a)*clamp((e.clientX-rect.left)/rect.width,0,.9999))
-                          capture(e,delta=>{if(Math.abs(delta*scale)>2)lensEdit(i,mid,'move',delta)})
-                        }}>{text}</button>
-                      {handles&&moveHandle(i,mid,'start',a,small)}
-                      {handles&&moveHandle(i,mid,'end',b,small)}
-                    </Fragment>
-                  }
-                  return <button className="clip" key={n} style={{left:pct(at),width:pct(to-at)}}
-                    aria-pressed={focus===track&&index===i&&f>=at&&f<to} aria-label={label} title={label}
-                    onClick={e=>{
-                      inspect(track)
-                      const rect=e.currentTarget.getBoundingClientRect()
-                      seek(i,at+(to-at)*(e.detail?clamp((e.clientX-rect.left)/rect.width,0,.999):.5))
-                    }}>{text}</button>
-                })}
-                {list.slice(1).map(({at},n)=><Fragment key={'h'+n}>{grip(i,track,n+1,at)}</Fragment>)}
-              </div>
-            })}
+          {lanes.map(track=><div key={track} className={'track-row lane-'+track}
+            onPointerDown={e=>{
+              if(e.target!==e.currentTarget)return
+              tools.go(track,(e.clientX-e.currentTarget.getBoundingClientRect().left)/scale)
+            }}>
+            {spans.slice(1).map(s=><span key={s.index} className="scene-boundary" style={{left:pct(s.start/total)}}/>)}
+            {tools.items(track).map((c,n)=>regionButtons(track,c,n))}
           </div>)}
           <div className="track-row lane-action">
             {spans.map(({frame:d,index:i,start,end,length})=>{
@@ -319,7 +327,7 @@ export default function ClipEditor({workspace,loop,program,frames,index,elapsed,
               </div>
             })}
           </div>
-          {loop&&spans[loop.index]&&<div className="loop-region" style={spanStyle(spans[loop.index].start+loop.start*spans[loop.index].length,spans[loop.index].start+loop.end*spans[loop.index].length)}/>}
+          {loop&&<div className="loop-region" style={spanStyle(loop.start,loop.end)}/>}
           <div className="needle" ref={head}/>
         </div>
       </div>

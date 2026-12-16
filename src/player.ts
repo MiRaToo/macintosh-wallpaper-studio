@@ -1,3 +1,5 @@
+import { activeControls, atRegion } from './art/score'
+import { projectTime } from './art/timeline'
 import { editAt, resolveClips } from './art/tracks'
 import { actionTime } from './art/story'
 import { upgrade, locate, sceneSeconds, seekScene } from './art/playlist'
@@ -38,6 +40,16 @@ function fraction(){
 }
 function patchScene(patch:Partial<Design>){
   const frames=playlist(design)
+  if(frames&&design.score){
+    const score={...design.score},t=projectTime(frames,time,design.speed)
+    for(const lane of ['pointer','effect','cameraSpeed'] as const){
+      const value=patch[lane],list=score[lane]
+      if(value===undefined||!list)continue
+      const active=atRegion(list,t)
+      if(active)score[lane]=list.map(r=>r!==active?r:lane==='effect'?{...r,effect:patch.effect}:{...r,keys:r.keys.map(k=>({...k,value}))})
+    }
+    design={...design,score}
+  }
   const f=fraction()
   design=frames?{...design,sequence:frames.map((frame,i)=>i===current?editAt(frame,f,patch):frame)}:editAt(design,f,patch)
 }
@@ -52,6 +64,13 @@ function paint(){
     pointer.value=scene.pointer??'ripple'
     effect.value=scene.effect??'dissolve'
     pulse.reset()
+  }
+  const frames=playlist(design)
+  if(frames&&design.score){
+    const controls=activeControls(design.score,projectTime(frames,time,design.speed))
+    if(controls.pointer&&pointer.value!==controls.pointer){pointer.value=controls.pointer;pulse.reset()}
+    if(controls.effect)effect.value=controls.effect
+    if(controls.cameraSpeed!==undefined){lens.value=String(controls.cameraSpeed);showLens()}
   }
   engine.draw(design,width,height,time,undefined,undefined,active?pulse.sample():undefined)
 }

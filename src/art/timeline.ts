@@ -21,7 +21,8 @@ export function schedule(frames:Design[]){
 }
 export function projectTime(frames:Design[],elapsed:number,speed:number){
   const total=frames.reduce((n,f)=>n+shotLength(f),0)
-  return (elapsed*speed+shotLength(frames[0])/2)%total
+  const time=Math.round(((elapsed*speed+shotLength(frames[0])/2)%total)*1e9)/1e9
+  return time>=total?0:time
 }
 export function atTime(frames:Design[],t:number){
   const {spans,total}=schedule(frames)

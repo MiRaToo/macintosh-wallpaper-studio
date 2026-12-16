@@ -24,7 +24,9 @@ Use **动作** for typing, selection, pointer gestures, and animated speaker pat
 
 On desktop, drag the workspace dividers to resize the preview and inspector. Under **工作区** (Workspace), dock the inspector on either side or choose compact tracks. These preferences stay in the browser.
 
-Trim the edges of a camera clip and drag its center to move it. In **镜头 → 运镜与取景** (Camera → Framing), choose **起点** or **终点** to drag the corresponding view in the preview and adjust its zoom. The camera holds the opening and closing poses outside the trimmed range. Use **循环选段** to loop the move, or copy and paste its poses and relative timing across scenes.
+Open **跨幕示例** (Cross-scene example) to try a one-minute edit. The camera move from 7 to 34 seconds crosses three scenes. Select one of its six diamonds and drag the image in the preview, or use **循环选段** to loop the move.
+
+Drag camera, speed, effects and pointer clips across scenes. Drag the edges to retime all keys together. Shift-drag to copy or hold Option to ignore snapping. Overlapping material on the same track is overwritten and can be restored with Undo. Press **K** inside a clip to add or remove a keyframe. Drag a diamond to retime it. The inspector edits framing, speed, sweep progress or pointer mode at that instant. Once edited, each track keeps its global timing when you reorder presets.
 
 The timeline spans the entire sequence. Drag a preset to reorder it or drag its right edge to set its duration from 1 to 600 seconds. Drag the transition icon to adjust the overlap around a cut. Select a clip to open its settings in the inspector. Use the ruler and **分割** (Split) to edit individual clips for camera movement, speed, effects, and pointer interaction. Drag boundaries to retime clips. Open **场景动作** (Scene Action) to customize text, draw a path for replay, or set volume and drag targets.
 

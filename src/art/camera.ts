@@ -1,5 +1,6 @@
 import { cameraPosition, flowing, cameraProgress, easing, progressAt, PALETTES, period, type Design, type Layout, type Palette } from './design'
-import { framingAt, interpolate, moveProgress, poseProgress } from './framing'
+import { regions, regionBefore, atRegion, travel, sample, type Score } from './score'
+import { type FramingPoint, framingAt, interpolate, moveProgress, poseProgress } from './framing'
 import { lensTravel, resolveClips } from './tracks'
 import { tracking } from './story'
 import { type Plane } from './compose'
@@ -199,4 +200,30 @@ export function frameCorners(frame:Camera,ratio:number,top:Camera,workspaceRatio
     const pt=pointOnPlane(frame,dx,dy)
     return [.5+(pt.x+frame.x-top.x)/top.span,.5+(pt.y+frame.y-top.y)*workspaceRatio/top.span]
   })
+}
+
+// A shot supplies the artwork and its native framing. All animation clocks
+// below are project clocks, so a scene cut never restarts a pan or zoom.
+export function scoreCamera(frames:Design[],score:Score,t:number,d:Design,plane:Plane,ratio:number):Camera{
+  const moves=regions(frames,score,'move')
+  const r=regionBefore(moves,t)??moves[0]
+  if(!r)return camera({...d,cameraSpeed:0},plane,0,ratio)
+  const time=Math.min(r.end,Math.max(r.start,t))
+  const speed=regions(frames,score,'cameraSpeed')
+  const [a,b]=r.source??[0,1]
+  const rate=(b-a)/(r.end-r.start)
+  // Reconstruct the original clock across a split, including speed ramps
+  // which began in the portion to the left of this region.
+  const origin=rate?r.start-a/rate:r.start
+  const first=atRegion(speed,Math.max(0,origin))
+  const initial=first?sample(first,Math.max(0,origin)) as number:1
+  const delta=rate?rate*(travel(speed,Math.max(0,origin),time)-Math.min(origin,0)*initial):a*initial
+  const fixed=r.move==='fixed'
+  const view={...d,move:r.move==='fixed'||!r.move?'wander' as const:r.move,slideAngle:r.angle,slideReturn:r.returning,
+    cameraSpeed:fixed?0:1,ease:r.ease,cameraOffset:fixed?0:d.cameraOffset}
+  const base=view.move==='track'
+    ?tracking(view,0,ratio,plane.span,.5-.5*initial+delta)
+    :camera(view,plane,(.5*initial+delta)*period(view),ratio)
+  const point=sample(r,time) as FramingPoint
+  return {...base,x:base.x+point.x,y:base.y+point.y,span:base.span*100/point.zoom}
 }

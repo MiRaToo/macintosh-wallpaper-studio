@@ -161,3 +161,37 @@
 .motion-clip.narrow{padding:0;font-size:0;min-width:3px}
 .lens-start.outside{translate:-100% 0}
 .lens-end.outside{translate:0 0}
+.region{cursor:grab;touch-action:none;padding:0 16px}
+.region:active{cursor:grabbing}
+.region small{opacity:.72}
+.region.narrow{font-size:0;padding:0;min-width:3px}
+.scene-boundary{position:absolute;height:100%;width:1px;background:#6574a33b;z-index:1;pointer-events:none}
+.track-row .lens-edge:after{background:var(--text);opacity:.55}
+.track-row .lens-edge:hover:after{opacity:1}
+.key-dot{z-index:5;position:absolute;bottom:0;width:15px;height:14px;translate:-50% 0;cursor:ew-resize;touch-action:none}
+.key-dot:before{content:'';width:8px;height:8px;rotate:45deg;border:1px solid var(--text);background:white;border-radius:1.5px}
+.key-dot.endpoint{cursor:pointer}
+.key-dot[aria-pressed=true]:before,.key-dot:hover:before{background:var(--text);box-shadow:0 0 0 1.5px white}
+.key-section{display:grid;gap:8px;background:var(--well);border-radius:11px;padding:9px;min-width:0}
+.key-section .clip-pager button,.key-section .number-box span{background:white}
+.key-section .clip-pager{font-variant-numeric:tabular-nums;white-space:nowrap}
+.key-section .small-link{font-size:12px}
+.key-list{display:flex;gap:5px;flex-wrap:wrap;max-height:84px;overflow:auto}
+.key-list button{border:1px solid var(--hairline);border-radius:6px;font-size:12px;padding:4px 8px;background:white}
+.key-list button[aria-pressed=true]{color:#fff;background:#6254bd;border-color:transparent}
+.key-section .number-box{display:flex;justify-content:space-between;align-items:center}
+.key-section .number-box span{width:54%}
+.framing,.key-section{grid-template-columns:minmax(0,1fr)}
+.framing>*{min-width:0}
+.framing .binary:has(button:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
+.framing .clip-pager span{font-size:11px}
+.framing .row button{white-space:nowrap}
+@media(max-width:760px){.clip-toolbar{flex-wrap:wrap}}
+.key-ruler{position:relative;display:flex;align-items:center;height:18px}
+.key-ruler input[type=range]{width:100%;cursor:ew-resize;accent-color:#6254bd}
+.key-ruler i{position:absolute;pointer-events:none;height:6px;width:6px;bottom:-2px;background:#6f63cd;rotate:45deg}
+.clip-toolbar{flex-wrap:wrap}
+@media(max-width:1320px){.clip-toolbar .track-tip{display:none}}
+.clip-grid{overflow:clip}
+.track-row .key-dot{height:12px}
+.track-row .key-dot:before{pointer-events:none}

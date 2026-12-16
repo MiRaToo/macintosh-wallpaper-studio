@@ -1,5 +1,6 @@
 import { validFraming, type Framing } from './framing'
-import { transitions, type Transition } from './timeline'
+import { validScore, type Score } from './score'
+import { schedule, transitions, type Transition } from './timeline'
 import { validCuts, type Cut } from './tracks'
 import type { SceneEffect, PointerEffect } from './motion'
 import type { LetterFace } from './typefaces'
@@ -79,6 +80,7 @@ export const actors = ['pointer','watch','clock','dog','mac','caret','speaker'] 
 export type Actor = typeof actors[number]
 export type Design = {
   sequence?:Design[]
+  score?:Score
   solo?:boolean
   cuts?:Cut[]
   framing?:Framing
@@ -213,10 +215,11 @@ export function usedDesign(d:Design):Design {
       if(!hasText(frame))frame.text=''
       return frame
     })
-    return {...preset(EMPTY,d.ratio),speed:d.speed,text:'',sequence}
+    return {...preset(EMPTY,d.ratio),speed:d.speed,text:'',sequence,...(d.score?{score:d.score}:{})}
   }
   const ids=activeIds(d)
   const result={...d,...selectionPatch(d,ids),custom:d.custom.filter(c=>ids.includes(c.id))}
+  delete result.score
   delete result.sequence
   delete result.solo
   if(d.layout!=='paint'||!d.script){delete result.paintText;delete result.strokes}
@@ -325,6 +328,7 @@ export function validDesign(value: unknown): value is Design {
      (d.dragFrom!==undefined&&(!Number.isInteger(d.dragFrom)||!between(d.dragFrom,0,3))))return false
   if(d.sequence!==undefined && (!Array.isArray(d.sequence)||!d.sequence.length||d.sequence.length>24||
     !d.sequence.every(frame=>frame && frame.sequence===undefined && frame.solo===undefined && frame.move!=='tour' && validDesign(frame))))return false
+  if(d.score!==undefined&&(!d.sequence||!validScore(d.score,schedule(d.sequence).total)))return false
   if([d.solo,d.script,d.showCursor,d.selectText].some(v=>v!==undefined && typeof v!=='boolean') ||
     (d.actionRate!==undefined&&!between(d.actionRate,0,4)) ||
     (d.volumeStyle!==undefined&&!['wave','meter'].includes(d.volumeStyle)))return false

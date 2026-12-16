@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject, type CSSProperties } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Check, ChevronDown, Expand, Gauge, Grid2X2, Heart, Maximize, Minimize, Monitor, Pause, Play, Plus, Smartphone, Square } from 'lucide-react'
-import type { PreviewRange } from './Framing'
-import { limit, type FramingPoint, type PoseKey } from '../art/framing'
-import { resolveClips } from '../art/tracks'
+import type { PreviewRange } from './trackTools'
+import { atTime, projectTime } from '../art/timeline'
+import { limit, type FramingPoint } from '../art/framing'
+import { atRegion, type Region } from '../art/score'
+import { lanes, resolveClips } from '../art/tracks'
 import { actionTime } from '../art/story'
 import { locate, sceneName, seekScene } from '../art/playlist'
 import { playlist, shotLength, activeIds, aspect, LAYOUTS, cameraLoop, cameraProgress, cameraPosition, flowing, wrap, POSITIONS, RATIOS, tourLayouts, type Design, type Ratio } from '../art/design'
@@ -12,12 +14,12 @@ import { boardDimensions, frameCorners, homeView, pointOnPlane, zoomView, type C
 import { type Edit } from '../state'
 import { Popup } from './parts'
 import { PointerPulse, stepSpeed } from '../art/motion'
-import { MotionControls, type MotionChange } from './MotionControls'
+import { MotionControls, Playback, type MotionChange } from './MotionControls'
 import TopBar from './TopBar'
 
 type Props={
-  navigate:()=>void;loop?:PreviewRange;framing?:{key:PoseKey;point:FramingPoint;pan:(x:number,y:number)=>void;finish:()=>void}
-  seekVersion:number; onSegment:(segment:Design)=>void; program:Design; onScene:(index:number)=>void; design:Design; edit:Edit; motion:MotionChange; playing:boolean; active:boolean; toggle:()=>void
+  navigate:()=>void;loop?:PreviewRange;framing?:{label:string;point:FramingPoint;pan:(x:number,y:number)=>void;finish:()=>void}
+  seekVersion:number; onSegment:(segment:Design|Region|undefined)=>void; program:Design; onScene:(index:number)=>void; design:Design; edit:Edit; motion:MotionChange; playing:boolean; active:boolean; toggle:()=>void
   elapsed:RefObject<number>; liked:boolean; like:()=>void
   editIcon:(id?:string)=>void
   topView:boolean; setTopView:(v:boolean)=>void
@@ -231,12 +233,22 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
     const c=canvas.current!
     const surface=engine.current ??= new Surface(c)
     let clip:Design|undefined
+    const currentRegions=new Map<string,Region|undefined>()
     let last=0, request=0, width=0,height=0,scene=-1
     const render=()=>{
       const d=latest.current
       if(!topView){
         const at=locate(d,elapsed.current)
         if(scene!==at.index){scene=at.index;onScene(scene)}
+        if(d.score&&d.sequence){
+          const t=projectTime(d.sequence,elapsed.current,d.speed)
+          for(const lane of lanes){
+            const list=d.score[lane]
+            if(!list)continue
+            const next=atRegion(list,t)
+            if(currentRegions.get(lane)!==next){currentRegions.set(lane,next);onSegment(next)}
+          }
+        }
         if(at.design.cuts?.length){
           const point=playlist(d)?at.local/shotLength(at.design):actionTime(d,elapsed.current)/20
           const segment=resolveClips(at.design,point)
@@ -276,13 +288,17 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
     function step(t:number){
       if (topView || !playing || !active || document.hidden) return
       const delta=last ? Math.min(t-last,100) : 0
-      const typing=playlist(latest.current)&&document.activeElement?.matches('.text-field,.numeric input')
+      const typing=playlist(latest.current)&&document.activeElement?.matches('.text-field,.numeric input,.number-box input')
       if (!drag.current && !typing && !document.querySelector('.stroke-editor')) {
         elapsed.current+=delta/1000
         if(loop){
-          const at=locate(latest.current,elapsed.current)
-          if(at.index!==loop.index||at.local>=loop.end*shotLength(at.design)){
-            elapsed.current=seekScene(latest.current,loop.index,loop.start)
+          const d=latest.current,frames=playlist(d)
+          if(frames){
+            const t=projectTime(frames,elapsed.current,d.speed)
+            if(t<loop.start-1e-6||t>=loop.end){
+              const p=atTime(frames,loop.start)
+              elapsed.current=seekScene(d,p.index,p.fraction)
+            }
           }
         }
         render()
@@ -409,7 +425,7 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
       </>}
       </div>
     </div>
-    {framing&&<button className="glass frame-hint" onClick={framing.finish}>正在调整{framing.key==='from'?'起点':'终点'} · 拖动取景 <Check size={14}/> 完成</button>}
+    {framing&&<button className="glass frame-hint" onClick={framing.finish}>正在调整{framing.label} · 拖动取景 <Check size={14}/> 完成</button>}
     {topView?<TopBar view={view} change={changeView} frame={guide} showFrame={showGuide}
         movable={canMove} tour={editingTour} close={()=>setTopView(false)}/>:
     <div className="floating-bar">
@@ -419,7 +435,8 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
         </button>
         <Popup className="glass speed-button" side="top" align="start" label="播放速度与屏保动效"
           container={large?cover:undefined} trigger={<><Gauge size={16}/>{design.speed}×</>}>
-          <MotionControls design={design} change={motion}/>
+          {playlist(program)?<div className="popup-body motion-panel"><Playback design={design} change={motion} section="speed"/>
+            <small>选择时间轴上的片段调整运镜、速度、特效和互动。</small></div>:<MotionControls design={design} change={motion}/>}
         </Popup>
         {!large && <RatioMenu design={design} edit={edit}/>}
         {!large && <button className="glass enter-top" aria-label="顶视编辑" title="切换到顶视图 (T)" aria-keyshortcuts="T" onClick={()=>setTopView(true)}>

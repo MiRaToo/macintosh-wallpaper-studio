@@ -6,10 +6,12 @@ import { camera, switchPath, turnSlide } from './art/camera'
 import { compose } from './art/compose'
 import { changeSpeed, nextSweep } from './art/motion'
 import type { Artwork } from './art/document'
-import { type Focus, join } from './art/timeline'
+import { type Focus, atTime, join, projectTime } from './art/timeline'
 import { useWorkspace } from './ui/Workspace'
-import type { PreviewRange } from './ui/Framing'
-import { framingAt, setFraming, type PoseKey } from './art/framing'
+import { keyframeExample } from './art/example'
+import { trackTools, type PreviewRange } from './ui/trackTools'
+import { fitScore, sample, type Region } from './art/score'
+import type { FramingPoint } from './art/framing'
 import { actionTime } from './art/story'
 import { clipAt, editAt, resolveClips } from './art/tracks'
 import { getFavorites, storeFavorites, uniqueId, useDesign, type Saved } from './state'
@@ -28,7 +30,7 @@ type Sheet = 'collection' | 'export' | 'palette' | 'library' | null
 function App(){
   const {design:program,name,edit:editProgram,replace,rename,undo,redo,canUndo,canRedo} = useDesign()
   const workspace=useWorkspace()
-  const [keyframe,setKeyframe]=useState<PoseKey>()
+  const [keyframe,setKeyframe]=useState<boolean>()
   const [loop,repeat]=useState<PreviewRange>()
   const elapsed=useRef(0)
   const frames=playlist(program)
@@ -36,7 +38,7 @@ function App(){
   const [position,setPosition]=useState(0)
   const index=frames?Math.min(position,frames.length-1):0
   const [seekVersion,refresh]=useState(0)
-  const [,setSegment]=useState<Design>()
+  const [,setSegment]=useState<Design|Region>()
   const raw=frames?.[index]??program
   function fraction(){
     return frames?locate(program,elapsed.current).local/shotLength(raw):actionTime(raw,elapsed.current)/20
@@ -72,15 +74,15 @@ function App(){
   function localTime(){
     return frames?sceneSeconds(design,locate(program,elapsed.current).local):elapsed.current
   }
-  function seek(at:number,fraction:number){
+  function seek(at:number,fraction:number,exact=false){
     clearPreview()
-    elapsed.current=seekScene(program,at,Math.max(0,Math.min(.999999999,fraction+1e-10)))
+    elapsed.current=seekScene(program,at,Math.max(0,Math.min(.999999999,fraction+(exact?0:1e-10))))
     setPosition(at)
     play(false)
     setTopView(false)
     refresh(n=>n+1)
   }
-  function update(frames:Design[],at:number,group?:string,point?:number){
+  function update(frames:Design[],at:number,group?:string,point?:number,resetScore=false){
     clearPreview()
     const next={...program,sequence:frames,solo:false}
     const previewAction=playing&&frames[at].script&&frames[at].layout!=='scatter'
@@ -89,7 +91,7 @@ function App(){
     elapsed.current=seekScene(next,at,Math.min(.999999999,(point??phase)+1e-10))
     setPosition(at)
     setTopView(false)
-    editProgram({sequence:frames,solo:false},group?group+at:undefined)
+    editProgram({sequence:frames,solo:false,score:resetScore?undefined:fitScore(program.score,frames,program.sequence)},group?group+at:undefined)
   }
   function edit(patch:Partial<Design>,group?:string){
     if(!frames){editProgram(program.cuts?.length?editAt(program,fraction(),patch):patch,group);return}
@@ -98,6 +100,7 @@ function App(){
     const next={...program,speed:speed??program.speed,ratio:ratio??program.ratio,
       sequence:frames.map((frame,i)=>i!==index&&!ratio?frame:editAt(frame,point,{...(i===index?local:{}),...(ratio?{ratio}:{})}))}
     if('shot' in patch){
+      next.score=fitScore(program.score,next.sequence,frames)
       const at=locate(program,elapsed.current)
       elapsed.current=seekScene(next,index,at.local/shotLength(design))
     }
@@ -113,7 +116,7 @@ function App(){
     const base={...scenePreset(n,design.ratio),custom:design.custom}
     if(frames)update(frames.map((f,i)=>i===index?base:f),index)
     else {
-      const next={...base,sequence:program.sequence,solo:program.solo,speed:design.speed}
+      const next={...base,score:program.score,sequence:program.sequence,solo:program.solo,speed:design.speed}
       change(next,playing&&base.script&&base.layout!=='scatter' ? .65*period(next) : 0)
     }
   }
@@ -183,31 +186,27 @@ function App(){
       (['paintText','text','volumeFrom','volumeTo','actionRate','slideAngle','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
     edit(patch,group)
   }
-  function commitCamera(frame:Design,point:number,group?:string){
-    if(!frames)return
-    if(frame===raw){seek(index,point);return}
-    update(frames.map((d,i)=>i===index?frame:d),index,group,point)
-  }
-  function positionCamera(key?:PoseKey){
-    if(key){
-      const r=framingAt(raw,fraction())
-      seek(index,key==='from'?r.start:Math.min(r.end,r.clip.end-1e-7))
-    }
-    setKeyframe(key)
-  }
-  function previewMove(){
-    if(loop){repeat(undefined);play(false);return}
-    const {start,end}=framingAt(raw,fraction())
-    seek(index,start)
-    repeat({index,start,end})
-    play(true)
-  }
+  const tracks=frames?trackTools(frames,program.score,focus,projectTime(frames,elapsed.current,program.speed),
+    (score,group)=>editProgram({score},group),
+    (lane,t,pose)=>{
+      const p=atTime(frames,t)
+      inspect(lane)
+      seek(p.index,p.fraction,true)
+      if(pose&&lane==='move')setKeyframe(true)
+    },range=>{
+      if(loop){repeat(undefined);play(false);return}
+      const p=atTime(frames,range.start)
+      seek(p.index,p.fraction,true)
+      repeat({start:range.start,end:range.end})
+      play(true)
+    },loop):undefined
   function selectTab(key:Focus){
     if(loop)play(false)
     clearPreview()
     inspect(key)
   }
-  const framing=keyframe&&frames&&!topView&&!playing&&focus==='move'?framingAt(raw,fraction()):undefined
+  const framing=keyframe&&tracks?.r&&!topView&&!playing&&focus==='move'?tracks.r:undefined
+  const point=framing&&tracks?sample(framing,tracks.time) as FramingPoint:undefined
   const saveItems=(next:Saved[])=>{
     setItems(next)
     if(!storeFavorites(next)) toast.warning('本地存储不可用，收藏只在本次浏览中保留')
@@ -256,20 +255,28 @@ function App(){
     <main className={'container workspace'+(frames?' sequencing'+workspace.className:'')} style={frames?workspace.style:undefined}>
       {frames&&workspace.dividers}
       <div className="viewer">
-        <Preview navigate={clearPreview} program={program} loop={loop} framing={framing&&keyframe?{
-          key:keyframe,point:framing.data[keyframe],finish:()=>setKeyframe(undefined),
-          pan:(x,y)=>{
-            const data={...framing.data,[keyframe]:{...framing.data[keyframe],x,y}}
-            editProgram({sequence:frames!.map((d,i)=>i===index?setFraming(d,fraction(),data):d)},'frame-pan'+index+keyframe)
-          }
+        <Preview navigate={clearPreview} program={program} loop={loop} framing={framing&&point&&tracks?{
+          label:tracks.k===0?'起点':tracks.k===framing.keys.length-1?'终点':'关键帧 '+(tracks.k+1),
+          point,finish:()=>setKeyframe(undefined),
+          pan:(x,y)=>tracks.editKey({...point,x,y},'pan'+tracks.k)
         }:undefined} seekVersion={seekVersion} onSegment={setSegment} onScene={setPosition} design={design} edit={edit} motion={motion} elapsed={elapsed} active={!sheet && !picking} playing={playing} toggle={toggle} like={like} liked={!!current}
           topView={topView} setTopView={setTopView}
           editIcon={id=>{setDynamicGroup(undefined);select(id);open('library')}}/>
-        <Sequence transport={{elapsed,playing:playing&&!topView,toggle,seek,focus,inspect:selectTab,workspace:workspace.tools,loop}}
+        <Sequence example={()=>{
+          const demo=keyframeExample(program.ratio)
+          const next={...program,...demo,solo:false,speed:1}
+          clearPreview()
+          setPosition(0)
+          setTopView(false)
+          play(false)
+          elapsed.current=seekScene(next,0,.9)
+          inspect('move')
+          editProgram({...demo,solo:false,speed:1})
+        }} transport={{tracks,elapsed,playing:playing&&!topView,toggle,seek,focus,inspect:selectTab,workspace:workspace.tools,loop}}
           onPicking={setPicking} program={program} index={index} saved={items} update={update}
-          solo={()=>change({...raw,speed:program.speed,ratio:program.ratio,solo:true,sequence:program.sequence},localTime())} selectPreset={applyPreset}/>
+          solo={()=>change({...raw,speed:program.speed,ratio:program.ratio,solo:true,score:program.score,sequence:program.sequence},localTime())} selectPreset={applyPreset}/>
       </div>
-      <Editor design={design} cameraTools={{frame:raw,fraction:fraction(),position:positionCamera,keyframe,commit:commitCamera,preview:previewMove,looping:!!loop}} fraction={fraction()} focus={focus==='transition'&&!frames?'preset':focus}
+      <Editor design={design} tracks={tracks} focus={focus==='transition'&&!frames?'preset':focus}
         inspect={key=>{selectTab(key);if(frames)play(false)}} frames={frames} index={index}
         previewJoin={()=>{
           if(!frames)return
