@@ -5,7 +5,7 @@ import { macPackage } from '../src/art/macPackage'
 import assert from 'node:assert/strict'
 import { readArtworkFile } from '../src/art/document'
 import { compose } from '../src/art/compose'
-import { preset } from '../src/art/design'
+import { demoDesign } from '../src/art/playlist'
 
 const app=await readFile('dist/index.html','utf8')
 const player=await readFile('dist/Macintosh-Live.html','utf8')
@@ -21,11 +21,11 @@ for (const page of [app,player,specimens]) {
 assert.ok(app.includes('third-party-notices'))
 const file=new File([player],'Macintosh-Live.html',{type:'text/html'})
 const parsed=await readArtworkFile(file)
-const expected={...preset(0),move:'tour' as const,spectrum:true}
+const expected=demoDesign()
 assert.deepEqual(parsed.design,expected)
 assert.equal(parsed.elapsed,0)
 const fixed=new Date('2026-01-02T09:41Z')
-assert.deepEqual(compose(parsed.design,fixed).map.data,compose(expected,fixed).map.data)
+for(const [i,scene] of expected.sequence!.entries())assert.deepEqual(compose(parsed.design.sequence![i],fixed).map.data,compose(scene,fixed).map.data)
 await assert.rejects(readArtworkFile(new File([app],'index.html')),/工坊导出/)
 await assert.rejects(readArtworkFile(new File([''],'blank.html')),/工坊导出/)
 console.log('All three HTML files are self-contained. The released player imports with identical settings and pixels.')

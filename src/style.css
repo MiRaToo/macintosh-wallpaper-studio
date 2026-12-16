@@ -725,3 +725,35 @@ input[type=color]::-moz-color-swatch{border-radius:6px;border:1px solid #15151d0
   .editor .random{align-self:stretch}
 }
 @media(max-width:400px){.actor-dialog .dialog-footer{gap:6px}.actor-dialog .dialog-footer .button{padding-inline:10px}}
+
+/* Single-scene library and sequence editor share the space below the stage. */
+.arrangement{min-width:0;width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:15px}
+.mode-row,.sequence-start,.scene-tools,.scene-options,.scene-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.mode-row,.scene-options{justify-content:space-between}
+.mode-row small,.scene-tile small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sequence-tabs{width:225px}
+.scene-head h3{margin-right:auto}
+.scene-strip{position:relative;display:flex;gap:12px;overflow-x:auto;padding:4px 3px 8px;scrollbar-width:thin}
+.scene-tile{flex:0 0 clamp(112px,16%,155px);display:grid;grid-template-columns:1fr auto;gap:8px 4px;text-align:left;font-size:12px}
+.scene-tile .thumbnail,.scene-picker .thumbnail{width:100%;aspect-ratio:16/10;display:block;position:relative;border-radius:10px;overflow:hidden;grid-column:1/-1}
+.scene-tile[aria-pressed=true] .thumbnail{outline:2px solid var(--ink);outline-offset:2px}
+.scene-tile b{position:absolute;left:6px;top:6px;color:white;font-size:11px;background:#15151bb5;border-radius:5px;padding:2px 6px}
+.scene-tools{gap:4px}
+.scene-tools button{background:var(--well);border-radius:9px;padding:0 11px;height:34px;font-size:13px}
+.scene-tools svg{width:15px}
+.scene-options>div:first-child{flex:1;min-width:140px;max-width:345px}
+.scene-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:18px}
+.scene-picker button{min-width:0;display:grid;gap:8px;font-size:13px;grid-template-columns:100%}
+.scene-picker button span{overflow:hidden;text-overflow:ellipsis}
+.arrangement .gallery{margin-top:0}
+.scene-options input[type=range]{width:100%}
+.scene-options .numeric{margin-right:0}
+.motion-panel .binary:has(button:nth-child(4)) button{font-size:12px}
+@media(max-width:620px){
+  .mode-row,.scene-head,.scene-options{gap:10px}
+  .scene-options>div:first-child,.sequence-start{flex-basis:100%;max-width:none}
+  .scene-head h3{flex-basis:100%}
+  .sequence-start{justify-content:space-between}
+  .scene-tools{width:100%}
+  .scene-tools button{flex:1}
+}

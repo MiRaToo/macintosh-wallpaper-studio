@@ -7,12 +7,13 @@ import { normalize } from '../mac/validate'
 import { pose } from '../src/art/actors'
 import { livelyPackage } from '../src/art/macPackage'
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 
 const now=new Date(2026,11,15,11,47,19)
 const stop=Object.fromEntries(actors.map(k=>[k,0]))
 for(const id of actors)test('animated pixels and pause • '+id,()=>{
-  const d:Design={...preset(id==='caret'?12:id==='clock'?3:0),actors:{...stop,[id]:1}}
+  const d:Design={...preset(id==='speaker'?6:id==='caret'?12:id==='clock'?3:0),actors:{...stop,[id]:1}}
   const at=(time:number,play:boolean)=>compose(play?d:{...d,actors:stop},new Date(+now+Math.round(time*1000)),time).map.data
   const t=id==='mac'?period(d)/12:id==='dog'?.3:1.7
   assert.notDeepEqual(at(0,true),at(t,true))
@@ -28,11 +29,13 @@ test('bounded easing, scene duration, old drafts and trusted Mac importer',()=>{
   const art=readArtwork(standaloneDocument(d,1,'','我的屏保'))!
   assert.deepEqual(JSON.parse(normalize(JSON.stringify(art))!).design,d)
 })
-test('Windows archive has a relative Web entry and retains artwork settings',()=>{
+test('Windows archive has a relative Web entry and retains artwork settings',t=>{
   const d={...preset(0),actors:{dog:2},ease:30}
   const html=standaloneDocument(d,1,'','我的屏保')
   const archive=livelyPackage(html,'我的屏保',new Uint8Array([255,216,255,217]))
-  const file='win-test.zip'
+  const dir=mkdtempSync(tmpdir()+'/studio-test-')
+  const file=dir+'/win-test.zip'
+  t.after(()=>{unlinkSync(file);rmdirSync(dir)})
   writeFileSync(file,archive)
   execFileSync('unzip',['-tq',file])
   const read=(name:string)=>execFileSync('unzip',['-p',file,name],{encoding:'utf8'})

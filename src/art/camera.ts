@@ -1,4 +1,5 @@
 import { cameraPosition, flowing, cameraProgress, easing, progressAt, PALETTES, period, type Design, type Layout, type Palette } from './design'
+import { tracking } from './story'
 import { type Plane } from './compose'
 
 export type RGB = [number, number, number]
@@ -60,6 +61,7 @@ export function movieCamera(d:Design,time:number):Partial<Design>{
 }
 
 export function camera(d: Design, plane: Plane, time: number, aspect: number) {
+  if(d.move==='track')return tracking(d,time,aspect,plane.span)
   const u = cameraProgress(d,time)
   const phase = plane.stops?u:progressAt(u,easing(d))
   const a = phase * 2 * Math.PI

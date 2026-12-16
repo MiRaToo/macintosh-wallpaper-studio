@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDownToLine, Check, ChevronDown, Film, Image, MonitorPlay, Monitor } from 'lucide-react'
-import { flowing, dimensions, cameraLoop, RATIOS, type Design, type Ratio } from '../art/design'
+import { playlist, flowing, dimensions, cameraLoop, RATIOS, type Design, type Ratio } from '../art/design'
 import { artworkName } from '../art/artworkName'
 import { Modal, Still } from './parts'
 import { exportWallpaper, macAvailable, type Kind } from '../output'
@@ -115,7 +115,7 @@ export default function Export({design,close,elapsed,now,suggestedName,rememberN
           </ol>
           <p>商店版需保持 Lively 后台运行。找不到屏保选项时，查看 <a target="_blank" rel="noopener noreferrer" href="https://github.com/lively-community/lively/wiki/Screen-Saver">Lively 官方设置指南 ↗</a>。使用 Wallpaper Engine 请导出「动态网页」。</p>
         </div>:mac?<div className="mac-instructions">
-          {macAvailable?<><strong>{result?'下一步 · 安装或更新到 1.4':'Mac 屏保 1.4 · 安装与更新'}</strong>
+          {macAvailable?<><strong>{result?'下一步 · 安装或更新到 1.5':'Mac 屏保 1.5 · 安装与更新'}</strong>
           <p>插件未经 Apple 公证。请先尝试打开，仅在信任来源时允许本插件。</p>
           <ol>
             <li>解压后双击 <b>Macintosh-Studio.saver</b>，按提示安装或替换旧版。</li>
@@ -129,7 +129,7 @@ export default function Export({design,close,elapsed,now,suggestedName,rememberN
           <p>如提示含恶意软件或已损坏，请停止安装。不安装插件也能用浏览器打开 HTML，按 F 全屏。</p></>:
           <p>此版未附带 Mac 插件。可先下载「动态网页」，在 Mac 浏览器中全屏播放。</p>}
         </div>:html ? <div className="mac-instructions web-help">
-          <p>离线播放 · 全局 {design.speed}× · 镜头 {design.cameraSpeed??1}×。钟表可同步播放设备的时间。按 F 全屏，空格暂停，[ 和 ] 调速。Mac 屏保选项中可导入多个网页，按名称切换。</p>
+          <p>离线播放 · 全局 {design.speed}× · {playlist(design)?playlist(design)!.length+' 幕，← → 切换':'镜头 '+(design.cameraSpeed??1)+'×'}。钟表可同步播放设备的时间。按 F 全屏，空格暂停，[ 和 ] 调速。Mac 屏保选项中可导入多个网页，按名称切换。</p>
           <p><a href="https://docs.wallpaperengine.io/en/web/first/gettingstarted.html" target="_blank" rel="noopener noreferrer">Wallpaper Engine ↗</a>　将 HTML 单独放进新文件夹，拖到编辑器的「创建壁纸」并保存。要用作屏保，在「已安装」菜单选择「配置屏幕保护程序」。</p>
           <p><b>Lively Wallpaper</b>　点「添加壁纸」拖入 HTML，或在「屏幕保护 → Windows」下载专用 ZIP。其他支持本地网页的软件可选择此 HTML 作为入口。</p>
         </div> : <>
@@ -149,11 +149,11 @@ export default function Export({design,close,elapsed,now,suggestedName,rememberN
             <div className="row">
               <label htmlFor="out-duration">循环时长</label>
               <span className="select-wrap"><select id="out-duration" value={duration} onChange={e=>{clear();setDuration(Number(e.target.value))}}>
-                {Array.from(new Set(design.move==='tour'?[30,60,loop]:[8,16,32,loop])).map(s=><option key={s} value={s}>{Number(s.toFixed(1))} 秒{s===loop?' · 原速':''}</option>)}
+                {Array.from(new Set(playlist(design)||design.move==='tour'?[30,60,loop]:[8,16,32,loop])).map(s=><option key={s} value={s}>{Number(s.toFixed(1))} 秒{s===loop?' · 原速':''}</option>)}
               </select><ChevronDown size={15}/></span>
             </div>
             <p className={unavailable?'error':'muted'}>{unavailable?'当前浏览器无法编码视频。可以导出动态网页，或使用支持 WebCodecs 的浏览器。':
-              '30 帧/秒，优先生成 MP4。原速保留当前倍速，其他时长会将一整圈动画调整到所选秒数。视频不含实时鼠标互动。'+(flowing(design)?'视频沿所选方向往返，确保首尾衔接。':'')+(design.layout==='time'||design.move==='tour'||design.ids.some(id=>['watch','clock','digital'].includes(id))?'循环视频中的时钟固定在当前时刻。':'')}</p>
+              '30 帧/秒，优先生成 MP4。原速保留当前倍速，其他时长会将一整圈动画调整到所选秒数。视频不含实时鼠标互动。'+(flowing(design)&&!playlist(design)&&!design.script?'视频沿所选方向往返，确保首尾衔接。':'')+(playlist(design)?.some(f=>f.layout==='time'||f.ids.some(id=>['watch','clock','digital'].includes(id)))||design.layout==='time'||design.move==='tour'||design.ids.some(id=>['watch','clock','digital'].includes(id))?'循环视频中的时钟固定在当前时刻。':'')}</p>
           </> : <div className="row">
             <span>文件格式</span>
             <div className="binary">

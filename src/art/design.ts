@@ -69,12 +69,20 @@ export function elementOptions(layout:Layout, count:number) {
   return {limit,free,remaining,canAdd,canRemove,label,positions,field:TEXT_FIELDS[layout]}
 }
 
-export const MOVES = { wander: '轻柔漫游', slide: '自由平移', zoom: '缓慢推拉', tour:'屏保巡游' }
+export const MOVES = { wander: '轻柔漫游', slide: '自由平移', zoom: '缓慢推拉', tour:'旧版巡游', track:'经典运镜' }
 export type Move = keyof typeof MOVES
 
-export const actors = ['pointer','watch','clock','dog','mac','caret'] as const
+export const actors = ['pointer','watch','clock','dog','mac','caret','speaker'] as const
 export type Actor = typeof actors[number]
 export type Design = {
+  sequence?:Design[]
+  solo?:boolean
+  script?:boolean
+  actionRate?:number
+  showCursor?:boolean
+  selectText?:boolean
+  volumeStyle?:'wave'|'meter'
+
   slideAngle?:number
   slideReturn?:boolean
   cameraSpeed?:number
@@ -183,8 +191,18 @@ export function removeFromPosition(d:Design,id:string):Partial<Design>|undefined
   return {...selectionPatch(d,d.ids.filter(item=>item!==id)),positionCount}
 }
 export function usedDesign(d:Design):Design {
+  if(d.sequence && !d.solo){
+    const sequence=d.sequence.map(item=>{
+      const frame=usedDesign(item)
+      if(!hasText(frame))frame.text=''
+      return frame
+    })
+    return {...preset(EMPTY,d.ratio),speed:d.speed,text:'',sequence}
+  }
   const ids=activeIds(d)
   const result={...d,...selectionPatch(d,ids),custom:d.custom.filter(c=>ids.includes(c.id))}
+  delete result.sequence
+  delete result.solo
   delete result.positionCount
   return result
 }
@@ -233,8 +251,9 @@ export function randomDesign(previous: Design): Design {
 }
 
 export const shotLength=(d:Design)=>d.shot??(d.move==='tour'?20:d.move==='slide'?90:32)
-export const period = (d: Design) => shotLength(d)*(d.move==='tour'?6:1)/d.speed
-export const cameraLoop=(d:Design)=>period(d)/(d.cameraSpeed||1)
+export const playlist=(d:Design)=>d.solo?undefined:d.sequence
+export const period = (d:Design) => (playlist(d)?.reduce((sum,frame)=>sum+shotLength(frame),0)??(shotLength(d)*(d.move==='tour'?6:1)))/d.speed
+export const cameraLoop=(d:Design)=>playlist(d)||d.script||d.move==='track'?period(d):period(d)/(d.cameraSpeed||1)
 export const wrap=(n:number)=>n-Math.floor(n)
 export const cameraPosition=(d:Design,seconds:number)=>(d.cameraOffset??0)+seconds/period(d)*(d.cameraSpeed??1)
 export const cameraProgress=(d:Design,seconds:number)=>wrap(cameraPosition(d,seconds))
@@ -271,6 +290,11 @@ export function validDesign(value: unknown): value is Design {
   if (!value || typeof value !== 'object') return false
   const d = value as Design
   const between=(n:number,min:number,max:number)=>Number.isFinite(n)&&n>=min&&n<=max
+  if(d.sequence!==undefined && (!Array.isArray(d.sequence)||!d.sequence.length||d.sequence.length>24||
+    !d.sequence.every(frame=>frame && frame.sequence===undefined && frame.solo===undefined && frame.move!=='tour' && validDesign(frame))))return false
+  if([d.solo,d.script,d.showCursor,d.selectText].some(v=>v!==undefined && typeof v!=='boolean') ||
+    (d.actionRate!==undefined&&!between(d.actionRate,0,4)) ||
+    (d.volumeStyle!==undefined&&!['wave','meter'].includes(d.volumeStyle)))return false
   if((d.cameraSpeed!==undefined&&!between(d.cameraSpeed,0,4)) ||
     (d.slideAngle!==undefined&&!between(d.slideAngle,0,360)) ||
     (d.slideReturn!==undefined&&typeof d.slideReturn!=='boolean') ||
@@ -282,7 +306,7 @@ export function validDesign(value: unknown): value is Design {
   if(![d.x,d.y].every(n=>between(n,-1e7,1e7)) || !Number.isSafeInteger(d.seed) ||
     !Number.isInteger(d.preset) || !between(d.preset,-1,PRESETS.length-1) ||
     (d.effect!==undefined && !['off','dissolve','wave'].includes(d.effect)) ||
-    (d.pointer!==undefined && !['off','ripple','scatter'].includes(d.pointer)) ||
+    (d.pointer!==undefined && !['off','ripple','scatter','operate'].includes(d.pointer)) ||
     !between(d.size,40,220) || !between(d.speed,.1,4) || !between(d.angle,-90,90) ||
     !between(d.gap,0,50) || ![d.strength,d.relief,d.density].every(n=>between(n,0,100)) ||
     !validFontSize(d.fontSize) || (d.letterFace!==undefined && d.letterFace!=='classic' && d.letterFace!=='mono') ||

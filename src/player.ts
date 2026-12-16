@@ -1,12 +1,14 @@
+import { upgrade, locate, sceneSeconds, seekScene } from './art/playlist'
 // Bundled independently for the offline wallpaper and screen saver.
 // Controls change only this playback session. The embedded artwork stays intact.
-import { cameraChange, preset, validDesign, type Design } from './art/design'
+import { cameraChange, playlist, preset, validDesign, type Design } from './art/design'
 import { PointerPulse, changeSpeed, nextSweep, stepSpeed } from './art/motion'
 import { Surface } from './art/surface'
 
 function readSettings():{design:Design;elapsed:number}{
   try{
-    const {design,elapsed}=JSON.parse(document.getElementById('art')!.textContent!)
+    const {design:stored,elapsed}=JSON.parse(document.getElementById('art')!.textContent!)
+    const design=upgrade(stored)
     if(validDesign(design) && Number.isFinite(elapsed) && elapsed>=0 && elapsed<=1e9)
       return {design,elapsed}
   }catch{/* Missing or malformed settings use the default artwork. */}
@@ -27,7 +29,21 @@ const fullscreen=document.getElementById('fullscreen')!
 const saver=document.body.hasAttribute('data-screensaver') || location.hash==='#screensaver' || 'wallpaperRegisterAudioListener' in window || 'wallpaperPropertyListener' in window || 'livelyPropertyListener' in window
 let width=1,height=1,active=true,time=config.elapsed,frame=0,last=0
 
+let current=-1
+function patchScene(patch:Partial<Design>){
+  const frames=playlist(design)
+  design=frames?{...design,sequence:frames.map((f,i)=>i===current?{...f,...patch}:f)}:{...design,...patch}
+}
 function paint(){
+  const at=locate(design,time)
+  if(current!==at.index){
+    current=at.index
+    lens.value=String(at.design.cameraSpeed??1)
+    showLens()
+    pointer.value=at.design.pointer??'ripple'
+    effect.value=at.design.effect??'dissolve'
+    pulse.reset()
+  }
   engine.draw(design,width,height,time,undefined,undefined,active?pulse.sample():undefined)
 }
 function fit(){
@@ -46,6 +62,7 @@ function tick(t:number){
 function sync(){
   cancelAnimationFrame(frame)
   pulse.reset()
+  engine.resetGesture()
   last=0
   if(!document.hidden && active)frame=requestAnimationFrame(tick)
 }
@@ -62,8 +79,9 @@ function wake(){
 }
 function interact(event:PointerEvent){
   wake()
-  if(active && event.target===canvas && design.pointer!=='off')
-    pulse.touch(event,canvas)
+  if(!active || event.target!==canvas || pointer.value==='off')return
+  if(pointer.value==='operate')engine.operate(event)
+  else if(event.type==='pointerdown'||event.type==='pointermove')pulse.touch(event,canvas)
 }
 function toggle(){
   active=!active
@@ -110,7 +128,10 @@ lens.value=String(design.cameraSpeed??1)
 const showLens=()=>{lensRate.value=lens.valueAsNumber===0?'固定':lens.value+'×'}
 showLens()
 lens.addEventListener('input',()=>{
-  design={...design,...cameraChange(design,time,lens.valueAsNumber)}
+  const at=locate(design,time)
+  const local=playlist(design)?sceneSeconds(at.design,at.local):time
+  patchScene(cameraChange(at.design,local,lens.valueAsNumber))
+  if(!active)paint()
   showLens()
   wake()
 })
@@ -124,14 +145,15 @@ play.addEventListener('click',toggle)
 speed.addEventListener('input',()=>adjust(speed.valueAsNumber))
 rate.addEventListener('click',()=>adjust(1))
 pointer.addEventListener('change',()=>{
-  design={...design,pointer:pointer.value as Design['pointer']}
+  patchScene({pointer:pointer.value as Design['pointer'],...(pointer.value==='operate'?{script:true}:{})})
+  if(!active)paint()
   pulse.reset()
   wake()
 })
 effect.addEventListener('change',()=>{
-  design={...design,effect:effect.value as Design['effect']}
-  if(design.effect!=='off'){
-    time=nextSweep(design,time)
+  patchScene({effect:effect.value as Design['effect']})
+  if(effect.value!=='off'){
+    if(!playlist(design))time=nextSweep(design,time)
     if(!active)toggle()
   }else if(!active)paint()
   wake()
@@ -139,7 +161,8 @@ effect.addEventListener('change',()=>{
 fullscreen.addEventListener('click',full)
 window.addEventListener('pointermove',interact)
 window.addEventListener('pointerdown',interact)
-window.addEventListener('pointerup',wake)
+window.addEventListener('pointerup',interact)
+window.addEventListener('pointercancel',interact)
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.defaultPrevented)return
   if(e.code==='BracketLeft'||e.code==='BracketRight'){
@@ -148,6 +171,12 @@ window.addEventListener('keydown',e=>{
     return
   }
   if(e.repeat)return
+  if(playlist(design)&&(e.key==='ArrowLeft'||e.key==='ArrowRight') && !e.composedPath().includes(bar)){
+    time=seekScene(design,current+(e.key==='ArrowLeft'?-1:1))
+    paint()
+    wake()
+    return
+  }
   if(e.code==='Space'){
     if(e.target instanceof HTMLButtonElement || e.target instanceof HTMLSelectElement)return
     e.preventDefault()

@@ -3,7 +3,7 @@ import saver from 'virtual:saver'
 import { livelyPackage, macPackage } from './art/macPackage'
 import { artworkName } from './art/artworkName'
 import { standaloneDocument } from './art/document'
-import { dimensions, cameraLoop, cameraProgress, shotLength, type Design } from './art/design'
+import { playlist, dimensions, cameraLoop, cameraProgress, shotLength, type Design } from './art/design'
 import { movieCamera } from './art/camera'
 import { Surface } from './art/surface'
 
@@ -86,7 +86,8 @@ async function renderFile(surface:Surface,job:ExportJob,signal:AbortSignal,progr
   const stream = new CanvasSource(surface.canvas,{codec,bitrate,keyFrameInterval:2})
   // Fit sprite repeats to one camera orbit only in encoded loops.
   const loop=cameraLoop(design)
-  const movie={...design,shot:shotLength(design)/(design.cameraSpeed||1),
+  const timed=playlist(design)||design.script||design.move==='track'
+  const movie=timed?design:{...design,shot:shotLength(design)/(design.cameraSpeed||1),
     cameraSpeed:design.cameraSpeed===0?0:1,cameraOffset:cameraProgress(design,elapsed),...movieCamera(design,elapsed)}
   const count=Math.max(1,Math.round(duration*fps))
   output.addVideoTrack(stream,{frameRate:fps,maximumPacketCount:count+2})
@@ -96,7 +97,7 @@ async function renderFile(surface:Surface,job:ExportJob,signal:AbortSignal,progr
     // Freeze the clock on video exports so its minute hand also loops cleanly.
     for(let i=0;i<count;i++) {
       signal.throwIfAborted()
-      drawForExport(surface,movie,width,height,i/count*loop,instant)
+      drawForExport(surface,movie,width,height,(timed?elapsed:0)+i/count*loop,instant)
       await stream.add(i/fps,1/fps)
       if(i%5===0) {
         progress((i+1)/count)

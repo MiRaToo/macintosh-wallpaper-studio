@@ -19,6 +19,7 @@ uniform vec3 light;
 uniform vec3 lens;
 uniform vec3 finish;
 uniform vec2 sweep;
+uniform vec3 curtain;
 uniform vec4 pointerField;
 uniform sampler2D pattern;
 
@@ -82,6 +83,10 @@ void main(){
     cell -= vec2(.75,-.75)*shrink*(tile.b-.5);
     bit = mix(dust,smoothstep(0.,.22,size),bit);
   }
+  float reveal = smoothstep(0.,.55,1.55*curtain.z-.5-dot(uv-.5,curtain.xy));
+  gap = 1.-(1.-gap)*reveal;
+  inkScale *= reveal;
+  bit *= smoothstep(0.,.2,reveal);
   vec2 edge = abs(cell) - vec2(.5-gap*.5);
   float radius = min(.045, gap*.6);
   float corner = length(max(edge+radius,0.))-radius;
@@ -100,7 +105,7 @@ void main(){
   vec3 pigment = mix(ink,ink*.91,uv.y);
   float relief = finish.z;
   float small = smoothstep(.25,.88,aa);
-  float shadow = (.36*soft+.19*contact)*relief*(1.-loss);
+  float shadow = (.36*soft+.19*contact)*relief*(1.-loss)*reveal*reveal;
   float smallSize = inkScale*(1.-finish.x);
   float shape = mix(bit*inside, sampleMap(p).r * smallSize*smallSize,small);
   float bevel = (cell.x*.3+cell.y)*.045*relief;

@@ -61,7 +61,7 @@ test('real clocks cross midnight identically at every camera and animation speed
 })
 test('library groups never overlap and custom pixels remain static',()=>{
   const groups=[true,false].map(live=>BUILT_INS.filter(i=>isDynamic(i.id)===live))
-  assert.equal(groups[0].length,6)
+  assert.equal(groups[0].length,7)
   assert.equal(groups.flat().length,BUILT_INS.length)
   assert.ok(!isDynamic('custom-test'))
 })

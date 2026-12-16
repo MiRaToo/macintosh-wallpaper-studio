@@ -217,7 +217,7 @@ function autoIcon(text:string,face:LetterFace,stacked:boolean,width:number,heigh
 }
 
 export type TextArea='hello'|'write'|'desktop'|'icon'|'stacked'
-export type Setting={lines:Glyph[];size:number;gap:number;height:number}
+export type Setting={lines:Glyph[];stops:number[][];size:number;gap:number;height:number}
 const areas={
   hello:{w:122,h:66,max:32},write:{w:132,h:72,max:32},
   desktop:{w:54,h:17,max:14},icon:{w:32,h:32,max:32},stacked:{w:32,h:32,max:32},
@@ -251,7 +251,13 @@ function layoutAt(chars:string[],face:LetterFace,area:TextArea,size:number,width
     const lines=rows.map(print).filter(g=>g.length)
     if(!lines.length||lines.some(g=>g[0].length>width))return
     const h=lines.reduce((sum,g)=>sum+g.length,0)+gap*(lines.length-1)
-    if(h<=height)return {lines,size,gap,height:h}
+    if(h<=height){
+      const stops=rows.filter(row=>row.some(c=>c.bits.length)).map(row=>{
+        let x=0
+        return row.map(c=>x+=c.advance)
+      })
+      return {lines,stops,size,gap,height:h}
+    }
   }
   const narrow:Metrics={...style,cap:9}
   if(mark)return arrange(style)??(cap===10?arrange(narrow):undefined)

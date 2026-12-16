@@ -238,7 +238,7 @@ static NSString *const willStop = @"com.apple.screensaver.willstop";
     self.draft.selection = 0;
     [self updateChooser];
     self.status.textColor = NSColor.secondaryLabelColor;
-    self.status.stringValue = @"点「保存」使用内置巡游，保留已导入的作品。";
+    self.status.stringValue = @"点「保存」使用内置经典演示，保留已导入的作品。";
 }
 
 - (void)save:(id)sender {

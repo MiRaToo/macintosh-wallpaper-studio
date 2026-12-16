@@ -1,0 +1,235 @@
+import { Bitmap, type Point } from './bitmap'
+import { period, easing, progressAt, type Design, type Layout } from './design'
+import { BY_ID } from './icons'
+import { pixelText, sizedText } from './typography'
+import type { Plane, Placement } from './compose'
+
+// A scene's actions have a normalized 20-second score independent of its
+// lens. Local time starts at the center, including when played on its own.
+export function actionTime(d:Design,time:number){
+  return Math.round(((time/period(d)+.5)%1)*20e9)/1e9
+}
+const clamp=(x:number)=>Math.max(0,Math.min(1,x))
+const smooth=(x:number)=>clamp(x)**2*(3-2*clamp(x))
+const ease=(x:number)=>1-(1-clamp(x))**3
+const mix=(a:number,b:number,f:number)=>Math.round(a+(b-a)*f)
+
+export function tracking(d:Design,time:number,aspect:number,span:number){
+  const {layout}=d
+  const phase=progressAt(actionTime(d,time)/20,easing(d))
+  const t=20*clamp(.5+(phase-.5)*(d.cameraSpeed??1))
+  // Aim at the active control, keeping the cursor on screen during its
+  // stroke. Camera coordinates remain fractional, sprite coordinates don't.
+  const k=t/20-.5
+  let x=0,y=0,width=span,sign=1
+  switch(layout){
+    case 'control': x=-14;y=35-4.5*t;width=137;sign=-1;break
+    case 'write': x=-26+3.4*t;y=-30+2.9*t;width=162;sign=-1;break
+    case 'desktop': x=4+139*(smooth((t-2)/16)-.5);y=27;width=148;break
+    case 'paint': x=-53+56*ease((t-3)/12)+13*smooth((t-12)/4);y=-3;width=166;sign=-1;break
+    case 'time': x=82*k;y=4;width=141;break
+    case 'hello': x=92*k;break
+    case 'focus': case 'plain': x=64*k;break
+    default: x=200*k
+  }
+  const free=['scatter','grid','focus','patterns'].includes(layout)
+  width*=free?Math.max(.58,Math.min(1.18,Math.sqrt(aspect/1.78))):Math.max(.85,aspect*.56)
+  const rad=sign*d.angle*Math.PI/180
+  return {x:x+d.x,y:y+d.y,span:width*100/d.size,cos:Math.cos(rad),sin:Math.sin(rad),squash:Math.SQRT1_2,tilt:0}
+}
+
+// A front of growing/shrinking cells passes through the frame in the
+// direction of travel. At the cut every cell on both sheets is recessed.
+export function curtain(d:Design,time:number){
+  const layout=d.layout,t=actionTime(d,time)
+  const vertical=layout==='control'
+  const progress=clamp((Math.min(t,20-t)-.5)/2)
+  const direction=(t<10?1:-1)*(vertical?-1:1)
+  return {progress,dx:vertical?0:direction,dy:vertical?direction:0}
+}
+
+export type Gesture={start:Point;point:Point;down:boolean;target?:Placement;ink?:Bitmap;alternate?:boolean}
+export function gesture(layout:Layout,start:Point,target?:Placement,previous?:Gesture):Gesture|undefined {
+  const [x,y]=start
+  const g:Gesture={start,point:start,down:true,target}
+  if(layout==='control')return x>=57&&x<=98&&y>=39&&y<=106?g:undefined
+  if(layout==='write')return x>=50&&x<=201&&y>=60&&y<=155?g:undefined
+  if(layout==='paint' && x>=47&&x<=206&&y>=41&&y<=126){
+    g.ink=previous?.ink??new Bitmap(224,168)
+    g.ink.circle(x,y,1,'ink',true)
+    return g
+  }
+  if(layout==='time' && x>=45&&x<=179&&y>=54&&y<=115)return {...g,alternate:!previous?.alternate}
+  return target?g:undefined
+}
+
+export function dragGesture(g:Gesture,point:Point){
+  if(g.ink){
+    const x=Math.max(47,Math.min(206,point[0])),y=Math.max(41,Math.min(126,point[1]))
+    brush(g.ink,g.point,[x,y])
+    g.point=[x,y]
+  }else g.point=point
+}
+
+function reverse(b:Bitmap,x:number,y:number,w:number,h:number){
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++)b.data[b.index(x+i,y+j)]^=1
+}
+
+function cursor(b:Bitmap,x:number,y:number,kind:'arrow'|'text'|'cross'='arrow'){
+  if(kind==='arrow'){
+    const glyph=BY_ID.pointer.glyph
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)b.paste(glyph,x+i,y+j,1,'clear')
+    b.paste(glyph,x,y)
+  }else if(kind==='text'){
+    reverse(b,x-3,y-8,7,1)
+    reverse(b,x,y-7,1,15)
+    reverse(b,x-3,y+8,7,1)
+  }else{
+    reverse(b,x-6,y,13,1)
+    reverse(b,x,y-6,1,13)
+    b.dot(x,y)
+  }
+}
+
+function volume(b:Bitmap,t:number,show:boolean,g?:Gesture){
+  const level=g?Math.max(43,Math.min(94,g.point[1]-5)):
+    90-Math.round(20*ease((t-6)/1.3))-Math.round(20*ease((t-9.5)/1.5))
+  b.fill(60,41,35,65,'clear').fill(71,43,12,61,'check').rect(70,42,14,63)
+  for(let i=0;i<6;i++)b.fill(61,47+i*10,6,1)
+  const pressed=g?.down??((t>=5.7&&t<7.6)||(t>=9.2&&t<11.3))
+  b.fill(61,level,32,10,pressed?'ink':'clear').rect(61,level,32,10,1)
+    .fill(63,level+7,28,1,pressed?'clear':'ink')
+  const bars=Math.round((94-level)/10)
+  for(let i=0;i<5;i++)b.fill(122+i*11,91-i*2,7,2+i*2,i<bars?'ink':'light')
+  if(!g&&show){
+    const offset=1-ease((t-3)/2.4)+smooth((t-12)/2)
+    cursor(b,77+Math.round(offset*49),level+5+Math.round(22*offset),'cross')
+  }
+}
+
+function manuscript(b:Bitmap,d:Design,type:ReturnType<typeof sizedText>,t:number,g?:Gesture){
+  b.fill(50,60,157,100,'clear')
+  const start=58, top=Math.min(79,149-(type?.height??15))
+  const length=type?.stops.flat().length??0
+  const typed=g?length:Math.floor(length*clamp((t-4)/6))
+  let y=top,x=start,count=0
+  if(!type){if(t%1<.55)b.fill(x,y,1,15);return}
+  for(const [i,line] of type.lines.entries()){
+    const stops=type.stops[i]
+    const n=Math.min(typed-count,stops.length)
+    x=start+(stops[n-1]??0)
+    b.paste(line,start,y).fill(x,y,201-x,line.length,'clear')
+    count+=stops.length
+    if(typed<=count)break
+    y+=line.length+type.gap
+  }
+  if(!g && t<11 && ((t*(d.actors?.caret??1))%1<.55||t>4&&t<10))b.fill(x+1,y-1,1,(type?.size??13)+4)
+  const first=type?.lines[0]
+  if(!first)return
+  const w=first[0].length
+  const from=g?Math.max(start,Math.min(start+w,g.start[0])):start
+  const to=g?Math.max(start,Math.min(start+w,g.point[0])):start+Math.round(w*(d.selectText===false?0:smooth((t-12)/3.4)))
+  if(from!==to)reverse(b,Math.min(from,to),top-2,Math.abs(to-from),first.length+4)
+  else if(g)b.fill(from,top-1,1,first.length+2)
+  if(!g&&d.showCursor!==false&&d.selectText!==false&&t>10)cursor(b,to+Math.round(55*(1-ease((t-10)/2))),top+Math.round(first.length/2+28*(1-ease((t-10)/2))),'text')
+}
+
+function finder(b:Bitmap,items:Placement[],t:number,show:boolean,g?:Gesture){
+  const source=g?.target??items[3],bin=items[4]
+  if(!source||!bin||source.key!==items[3]?.key){
+    if(g?.target)select(b,g.target)
+    return
+  }
+  const {left,top,w,h}=source
+  const sx=left+Math.floor(w/2), sy=top+Math.floor(h/2)
+  const bx=bin.left+Math.floor(bin.w/2),by=bin.top+Math.floor(bin.h/2)
+  const f=smooth((t-6)/8)
+  const [x,y]=g?.point??[mix(sx,bx,f),mix(sy,by,f)-Math.round(13*Math.sin(Math.PI*f))]
+  const over=Math.abs(x-bx)<19 && Math.abs(y-by)<20
+  const held=g?.down??(t>=5.7&&t<14.3)
+  if(held){
+    select(b,source)
+    if(over)select(b,bin)
+    const l=x-Math.floor(w/2),u=y-Math.floor(h/2)
+    b.rect(l,u,w,h,1,'check')
+  }else if(over){
+    b.fill(sx-25,top-2,51,h+4,'clear').fill(sx-27,sy+18,54,16,'clear')
+    b.fill(bin.left+4,bin.top-4,bin.w-8,5,'check').line(bin.left,bin.top,bin.left+bin.w,bin.top-5)
+    b.fill(12,18,49,14,'clear').paste(pixelText('4 items',49,10),14,19)
+  }else if(g)select(b,source)
+  if(!g&&show)cursor(b,x+Math.round(32*(1-ease((t-3)/2.5)+ease((t-15)/2))),y+Math.round(27*(1-ease((t-3)/2.5))))
+}
+
+function select(b:Bitmap,p:Placement){
+  reverse(b,p.left-1,p.top-1,p.w+2,p.h+2)
+}
+
+function brush(b:Bitmap,[x,y]:Point,[u,v]:Point){
+  for(const [i,j] of [[0,0],[1,0],[0,1],[-1,0],[0,-1]])b.line(x+i,y+j,u+i,v+j)
+}
+
+// A continuous pen stroke, sampled by distance rather than vertex count.
+const script:Point[]=[
+  [58,95],[68,86],[79,68],[81,58],[79,54],[75,55],[71,62],[63,97],
+  [71,83],[78,77],[83,78],[84,82],[81,93],[83,97],[88,96],[103,86],
+  [106,80],[104,77],[99,77],[94,82],[92,90],[94,95],[99,97],[106,95],
+  [116,86],[126,69],[128,58],[126,54],[122,55],[118,62],[112,87],[113,94],
+  [117,97],[124,94],[137,78],[144,64],[144,56],[141,54],[137,57],[132,71],
+  [129,90],[131,96],[136,97],[143,92],[151,80],[157,77],[163,78],[166,82],
+  [165,89],[161,95],[155,97],[150,95],[148,90],[151,81],[156,77],[163,82],[169,85],[178,82],
+]
+const distances=[0]
+for(let i=1;i<script.length;i++)distances.push(distances[i-1]+Math.hypot(script[i][0]-script[i-1][0],script[i][1]-script[i-1][1]))
+
+function paint(b:Bitmap,t:number,show:boolean,g?:Gesture){
+  reverse(b,13,t<4&&!g?83:65,29,17)
+  if(g?.ink){
+    for(let i=0;i<b.data.length;i++)b.data[i]|=g.ink.data[i]
+    return
+  }
+  const distance=distances.at(-1)!*clamp((t-5.5)/10)
+  let tip=script[0]
+  for(let i=1;i<script.length&&distance>distances[i-1];i++){
+    const f=clamp((distance-distances[i-1])/(distances[i]-distances[i-1]))
+    const end:Point=[mix(tip[0],script[i][0],f),mix(tip[1],script[i][1],f)]
+    brush(b,tip,end)
+    tip=end
+  }
+  if(!show)return
+  if(t<5.5)cursor(b,mix(27,58,ease((t-4.2)/1.3)),mix(73,95,ease((t-4.2)/1.3))+Math.round(18*(1-ease((t-2)/1.8))))
+  else b.paste(BY_ID.pen.glyph,tip[0],tip[1]-BY_ID.pen.glyph.length+1)
+}
+
+// The original sheet stays immutable. Write one compact, unpadded scene
+// into the middle of the portrait backing sheet only when its bits change.
+export function performanceLayer(d:Design,base:Plane){
+  const {map,placements=[]}=base
+  const original=map.data.slice()
+  const b=new Bitmap(map.width,map.height,true)
+  const type=d.layout==='write'?sizedText(d.text,d.letterFace,'write',d.fontSize??13):undefined
+  const automatic=['write','paint','control','desktop'].includes(d.layout)
+  let manual=false
+  return (t:number,now:Date,g?:Gesture)=>{
+    if(!automatic&&!g&&!manual)return false
+    manual=!!g
+    b.data.set(original)
+    const show=d.showCursor!==false
+    const rate=d.actionRate??1
+    // Center slow actions on their main gesture. Fast actions finish
+    // early and hold their result instead of jumping back mid-shot.
+    const step=rate===0?0:rate<1?10+(t-10)*rate:Math.min(20,2+Math.max(0,t-2)*rate)
+    switch(d.layout){
+      case 'control':volume(b,step,show,g);break
+      case 'write':manuscript(b,d,type,step,g);break
+      case 'desktop':finder(b,placements,step,show,g);break
+      case 'paint':paint(b,step,show,g);break
+      case 'time':
+        if(g?.alternate)b.fill(104,80,69,22,'clear').paste(pixelText(now.toLocaleDateString('en-US',{month:'short',day:'numeric'}),68,13),106,85)
+        break
+      default:if(g?.target)select(b,g.target)
+    }
+    if(!b.data.some((bit,i)=>bit!==map.data[i]))return false
+    map.data.set(b.data)
+    return true
+  }
+}

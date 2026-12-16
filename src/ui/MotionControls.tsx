@@ -19,7 +19,7 @@ function LocalClock(){
   return <div className="live-time row"><span>本机时间</span><time>{localTime(now)+':'+String(now.getSeconds()).padStart(2,'0')}</time></div>
 }
 
-const names={pointer:'指针移动与点击',watch:'手表转动',clock:'时钟秒针',dog:'小狗摇尾',mac:'笑脸眨眼',caret:'文本光标闪烁'}
+const names={speaker:'音量脉动',pointer:'指针移动与点击',watch:'手表转动',clock:'时钟秒针',dog:'小狗摇尾',mac:'笑脸眨眼',caret:'文本光标闪烁'}
 export function Elements({design:d,change,only}:Settings & {only?:string}){
   const visible=actors.filter(id=>only?only===id:available(d,id))
   const digital=only?only==='digital':activeIds(d).includes('digital')
@@ -28,7 +28,7 @@ export function Elements({design:d,change,only}:Settings & {only?:string}){
   const rates=visible.filter(id=>id!=='clock'&&(id!=='watch'||!local))
   if(!visible.length&&!digital)return null
   return <>
-    {!only&&<div className="row"><h4>图案动作</h4><button className="small-link" onClick={()=>change({actors:{},watchMode:'local'})}>恢复默认</button></div>}
+    {!only&&<div className="row"><h4>图案动作</h4><button className="small-link" onClick={()=>change({actors:{},watchMode:'local',volumeStyle:'wave'})}>恢复默认</button></div>}
     {(digital||visible.includes('clock')||visible.includes('watch'))&&<LocalClock/>}
     {digital&&<small>数字时间始终跟随本机，按 24 小时制显示。</small>}
     {visible.includes('watch')&&<div className="motion-group">
@@ -39,6 +39,14 @@ export function Elements({design:d,change,only}:Settings & {only?:string}){
       </div>
     </div>}
     {visible.includes('clock')&&<div className="row">时钟秒针<Toggle label="时钟秒针" value={d.actors?.clock!==0} onChange={on=>set('clock',Number(on))}/></div>}
+    {visible.includes('speaker')&&<div className="motion-group">
+      <h4>音量图案</h4>
+      <div className="binary equal">
+        <button aria-pressed={d.volumeStyle!=='meter'} onClick={()=>change({volumeStyle:'wave'})}>声波扩散</button>
+        <button aria-pressed={d.volumeStyle==='meter'} onClick={()=>change({volumeStyle:'meter'})}>音量跳格</button>
+      </div>
+      <small>按动画节奏变化，不读取设备音频。</small>
+    </div>}
     {rates.map(id=><Range key={id} label={names[id]} min={0} max={4} step={.25} unit="×" value={d.actors?.[id]??1} change={n=>set(id,n)}/>)}
     {!!rates.length&&<small>设为 0× 可暂停该动作。</small>}
   </>
@@ -62,16 +70,16 @@ function Pace({design:d,change}:Settings){
       <small>数值越高，镜头在每段开头和结尾越慢。</small>
       <div className="motion-cameras">
         <button onClick={()=>change({move:'slide',shot:27,speed:1,cameraSpeed:1,slideAngle:d.slideAngle??180,ease:0})}>经典平移 · 27 秒</button>
-        <button disabled={!d.ids.length} onClick={()=>change({move:'tour',shot:20,speed:1,cameraSpeed:1,ease:93})}>巡游 · 每幕 20 秒</button>
+        <button onClick={()=>change({move:'track',shot:20,cameraSpeed:1,ease:0})}>经典运镜 · 20 秒</button>
       </div>
     </div>
   </details>
 }
-const symbols={wander:Orbit,slide:MoveHorizontal,zoom:ZoomIn,tour:Route}
+const symbols={wander:Orbit,slide:MoveHorizontal,zoom:ZoomIn,tour:Route,track:Route}
 export function Lens({design:d,change}:Settings){
   const speed=d.cameraSpeed??1
   function pick(move:Move){
-    change({move,...(!speed?{cameraSpeed:1}:{}),...(move===d.move?{}:{shot:undefined,ease:undefined}),
+    change({move,...(!speed?{cameraSpeed:1}:{}),...(move===d.move?{}:{ease:undefined}),
       ...(move==='slide'?{slideAngle:d.slideAngle??180}:{})})
   }
   return <>
@@ -79,7 +87,7 @@ export function Lens({design:d,change}:Settings){
       <div className="row"><h3>镜头运动</h3><small>{!speed?'已固定':(flowing(d)?'每段 ':'每圈 ')+Number(cameraLoop(d).toFixed(1))+' 秒'}</small></div>
       <div className="motion-cameras camera-choices" role="group" aria-label="镜头运动">
         <button className="fix-camera" aria-pressed={!speed} onClick={()=>change({cameraSpeed:0})}><Focus size={16}/>固定镜头</button>
-        {(Object.keys(MOVES) as Move[]).map(move=>{
+        {(Object.keys(MOVES) as Move[]).filter(m=>m!=='tour'||d.move==='tour').map(move=>{
           const Symbol=symbols[move]
           return <button key={move} disabled={!d.ids.length&&move==='tour'} aria-pressed={d.move===move&&speed>0}
             onClick={()=>pick(move)}><Symbol size={16}/>{MOVES[move]}</button>
@@ -99,11 +107,12 @@ export function Lens({design:d,change}:Settings){
         action={<button className="speed-reset" onClick={()=>change({cameraSpeed:1})}>原速</button>}/>
       <small>{!speed?'镜头已固定，图案动作独立播放。':'只改变取景移动速度，不影响图案动作。'}</small>
     </div>
-    {speed>0&&<Pace design={d} change={change}/>}
+    <Pace design={d} change={change}/>
   </>
 }
 
 export function Playback({design:d,change}:Settings){
+  const action=({write:'逐字输入',control:'音量滑块',desktop:'拖放文件夹',paint:'手写 hello'} as Partial<Record<Design['layout'],string>>)[d.layout]
   const effect=d.effect??'dissolve',pointer=d.pointer??'ripple'
   return <>
     <div className="motion-group">
@@ -111,6 +120,15 @@ export function Playback({design:d,change}:Settings){
         action={<button className="speed-reset" title="恢复原速 (0)" onClick={()=>change({speed:1})}>原速</button>}/>
       <small>同时调整镜头、动作和特效，本机时钟保持实时。</small>
     </div>
+    {action&&d.move!=='tour'&&<div className="motion-group">
+      <div className="row"><h4>{action}</h4><Toggle label={action} value={!!d.script} onChange={script=>change({script,...(!script&&pointer==='operate'?{pointer:'off'}:{})},script)}/></div>
+      {d.script&&<>
+        <button className="small-link" onClick={()=>change({script:true},true)}><RotateCw size={13}/>从头试播动作</button>
+        <Range label="动作速度" min={0} max={4} step={.25} unit="×" value={d.actionRate??1} change={actionRate=>change({actionRate})}/>
+        <div className="row">模拟指针<Toggle label="模拟指针" value={d.showCursor!==false} onChange={showCursor=>change({showCursor})}/></div>
+        {d.layout==='write'&&<div className="row">输入后框选<Toggle label="输入后框选" value={d.selectText!==false} onChange={selectText=>change({selectText})}/></div>}
+      </>}
+    </div>}
     <div className="soft-line"/>
     <div className="motion-group">
       <div className="row"><h4>画面特效</h4>
@@ -124,8 +142,8 @@ export function Playback({design:d,change}:Settings){
     <div className="motion-group">
       <h4>鼠标互动</h4>
       <div className="binary" role="group" aria-label="鼠标互动">
-        {(Object.keys(POINTERS) as (keyof typeof POINTERS)[]).map(p=><button key={p} aria-pressed={pointer===p}
-          onClick={()=>change({pointer:p})}>{POINTERS[p]}</button>)}
+        {(Object.keys(POINTERS) as (keyof typeof POINTERS)[]).filter(p=>p!=='operate'||d.move!=='tour').map(p=><button key={p} aria-pressed={pointer===p}
+          onClick={()=>change(p==='operate'?{pointer:p,script:true}:{pointer:p})}>{POINTERS[p]}</button>)}
       </div>
     </div>
     <div className="row"><h4>光谱循环</h4><Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>change({spectrum})}/></div>

@@ -1,5 +1,6 @@
 import type { Camera } from './camera'
 import type { Plane } from './compose'
+import type { curtain } from './story'
 import type { MotionFrame } from './motion'
 
 const smooth=(t:number)=>{
@@ -9,12 +10,13 @@ const smooth=(t:number)=>{
 
 // The screen-space bands enter and leave entirely outside the image.
 // Pointer distances are fractions of the short edge on every aspect ratio.
-export function fields(frame?:MotionFrame){
+export function fields(frame?:MotionFrame,transition?:ReturnType<typeof curtain>){
   const impulse=frame?.impulse
   const age=impulse?.age??1
   const scatter=frame?.pointer==='scatter'
   const power=impulse && frame?.pointer!=='off'?impulse.power*(1-smooth((age-.12)/.88)):0
   return {
+    transition:transition && transition.progress<1?transition:undefined,
     dissolve:frame?.effect==='dissolve'?frame.phase*1.8-.4:-2,
     wave:frame?.effect==='wave'?frame.phase*1.8-.4:-2,
     x:impulse?.x??0, y:impulse?.y??0,
@@ -81,7 +83,9 @@ export function movingPath(plane:Plane,cam:Camera,w:number,h:number,inset:number
       if(!bit && !ring)continue
       const random=noise(i)/255
       const shrink=loss?smooth((loss-.84*random)/.36):0
-      const size=(1-2*inset)*(bit?1-shrink:ring*smooth((random-.34)/.55)*.58)
+      const ramp=f.transition
+      const scaleCell=ramp?smooth((1.55*ramp.progress-.5-ramp.dx*x/w-ramp.dy*y/h)/.55):1
+      const size=scaleCell*(1-2*inset)*(bit?1-shrink:ring*smooth((random-.34)/.55)*.58)
       if(size<.02)continue
       const tx=ox*short/sx,ty=oy*short/sy
       const drift=shrink*(random-.5)*.75

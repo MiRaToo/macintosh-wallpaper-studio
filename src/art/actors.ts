@@ -3,7 +3,7 @@ import { Bitmap } from './bitmap'
 import { activeIds, period, selectedIcons, type Actor, type Design } from './design'
 import { computer } from './icons'
 
-export const isDynamic=(id:string)=>['digital','mac','pointer','dog','watch','clock'].includes(id)
+export const isDynamic=(id:string)=>['speaker','digital','mac','pointer','dog','watch','clock'].includes(id)
 export const localWatch=(d:Design)=>d.watchMode?d.watchMode==='local':d.actors?.watch===undefined
 export function available(d:Design,id:Actor){
   if(id==='caret')return d.layout==='write'
@@ -30,12 +30,24 @@ export function pose(d:Design,now:Date,seconds:number){
   const watch=localWatch(d)&&available(d,'watch')?now.getSeconds():Math.floor(cycle('watch',6)*12)
   const colon=!activeIds(d).includes('digital') || now.getSeconds()%2===0
   const second=available(d,'clock') && d.actors?.clock!==0 ? now.getSeconds():-1
-  return {dx,dy,click,blink,caret,tail,watch,second,colon,local:localWatch(d)}
+  const volume=Math.round(1.5-1.5*Math.cos(2*Math.PI*cycle('speaker',3.6)))
+  return {volume,dx,dy,click,blink,caret,tail,watch,second,colon,local:localWatch(d)}
 }
 export type Pose=ReturnType<typeof pose>
 export function animatedIcons(d:Design,f:Pose,now:Date){
   return selectedIcons(d).map(item=>{
     const {id,glyph}=item
+    if(id==='speaker' && d.actors?.speaker!==0){
+      const b=new Bitmap(glyph[0].length,glyph.length).paste(glyph,0,0)
+      if(d.volumeStyle==='meter'){
+        b.fill(9,0,10,13,'clear')
+        for(let i=0;i<3;i++)b.fill(11+3*i,8-2*i,2,3+2*i,i<f.volume?'ink':'light')
+      }else if(f.volume<3){
+        const limit=[10,13,16][f.volume]
+        b.fill(limit,0,19-limit,13,'clear')
+      }
+      return {...item,glyph:b.glyph(false)}
+    }
     if(id==='digital')return {...item,glyph:digits(localTime(now),f.colon)}
     if(id==='mac'&&f.blink)return {...item,glyph:computer(true).glyph()}
     if(!(id==='pointer'&&f.click || id==='dog'&&f.tail || id==='watch'&&(localWatch(d)||f.watch) || id==='clock'))return item

@@ -8,8 +8,8 @@
     <key>CFBundleName</key><string>Macintosh Studio</string>
     <key>CFBundleDisplayName</key><string>Macintosh Studio</string>
     <key>CFBundleIdentifier</key><string>studio.macintoshwallpaper.ScreenSaver</string>
-    <key>CFBundleShortVersionString</key><string>1.4</string>
-    <key>CFBundleVersion</key><string>5</string>
+    <key>CFBundleShortVersionString</key><string>1.5</string>
+    <key>CFBundleVersion</key><string>6</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSPrincipalClass</key><string>MCSWallScreenSaverView</string>
 </dict>

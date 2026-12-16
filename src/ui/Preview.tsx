@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject, type CSSProperties } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Check, ChevronDown, Expand, Gauge, Grid2X2, Heart, Maximize, Minimize, Monitor, Pause, Play, Plus, Smartphone, Square } from 'lucide-react'
-import { activeIds, aspect, LAYOUTS, cameraLoop, cameraProgress, cameraPosition, flowing, wrap, POSITIONS, RATIOS, tourLayouts, type Design, type Ratio } from '../art/design'
+import { locate, sceneName, seekScene } from '../art/playlist'
+import { playlist, activeIds, aspect, LAYOUTS, cameraLoop, cameraProgress, cameraPosition, flowing, wrap, POSITIONS, RATIOS, tourLayouts, type Design, type Ratio } from '../art/design'
 import { Surface } from '../art/surface'
 import { boardDimensions, frameCorners, homeView, pointOnPlane, zoomView, type Camera } from '../art/camera'
 import { type Edit } from '../state'
@@ -11,7 +12,7 @@ import { MotionControls, type MotionChange } from './MotionControls'
 import TopBar from './TopBar'
 
 type Props={
-  design:Design; edit:Edit; motion:MotionChange; playing:boolean; active:boolean; toggle:()=>void
+  program:Design; onScene:(index:number)=>void; design:Design; edit:Edit; motion:MotionChange; playing:boolean; active:boolean; toggle:()=>void
   elapsed:RefObject<number>; liked:boolean; like:()=>void
   editIcon:(id?:string)=>void
   topView:boolean; setTopView:(v:boolean)=>void
@@ -41,14 +42,15 @@ type Drag={camera:Camera; origin:[number,number]; x:number; y:number; id:number;
 function Timeline({design,elapsed,paint}:Pick<Props,'design'|'elapsed'>&{paint:()=>void}) {
   const [,refresh]=useState(0)
   const loop=cameraLoop(design)
-  const still=design.cameraSpeed===0
+  const frames=playlist(design)
+  const still=!!frames||!!design.script||design.move==='track'||design.cameraSpeed===0
   const fraction=still?(elapsed.current/loop)%1:cameraProgress(design,elapsed.current)
   const position=Math.round(fraction*6000)
   const seconds=Math.round(fraction*loop)
   const label=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
   const stops=!still&&design.move==='tour'?tourLayouts(design.layout):[]
   const stop=stops[Math.round(position/1000)%6]
-  const caption=stop?LAYOUTS[stop]+' · '+label:label
+  const caption=frames?sceneName(locate(design,elapsed.current).design)+' · '+label:stop?LAYOUTS[stop]+' · '+label:label
   function seek(value:number){
     const target=Math.min(value/6000,.999999)-(still?0:design.cameraOffset??0)
     const pass=flowing(design)&&!still?Math.floor(cameraPosition(design,elapsed.current)):0
@@ -61,6 +63,10 @@ function Timeline({design,elapsed,paint}:Pick<Props,'design'|'elapsed'>&{paint:(
       title="拖动选取壁纸画面" list={stops.length?'scene-times':undefined}
       onChange={e=>seek(e.currentTarget.valueAsNumber)}
       onKeyDown={e=>{
+        if(e.shiftKey && frames && (e.key==='ArrowLeft'||e.key==='ArrowRight')){
+          e.preventDefault()
+          seek(seekScene(design,locate(design,elapsed.current).index+(e.key==='ArrowLeft'?-1:1))/loop*6000)
+        }
         if(e.shiftKey && stops.length && (e.key==='ArrowLeft'||e.key==='ArrowRight')){
           e.preventDefault()
           seek((Math.round(position/1000)+(e.key==='ArrowLeft'?5:1))%6*1000)
@@ -74,11 +80,12 @@ function Timeline({design,elapsed,paint}:Pick<Props,'design'|'elapsed'>&{paint:(
   </div>
 }
 
-export default function Preview({design,edit,motion,playing,active,toggle,elapsed,liked,like,editIcon,topView,setTopView}:Props) {
+export default function Preview({program,onScene,design,edit,motion,playing,active,toggle,elapsed,liked,like,editIcon,topView,setTopView}:Props) {
   const cover = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine=useRef<Surface|null>(null)
   const latest=useRef(design)
+  const [revision,refreshTime]=useState(0)
   const [pulse]=useState(()=>new PointerPulse())
   const repaint=useRef<(()=>void)|undefined>(undefined)
   const drag=useRef<Drag|null>(null)
@@ -97,7 +104,7 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
   const vacancyName=POSITIONS[design.layout][count]
   const canMove=(design.layout==='scatter'||design.layout==='plain') && (topView||design.move!=='tour')
   const editingTour=topView && design.move==='tour'
-  const shown=useMemo<Design>(()=>editingTour?{...design,move:'wander',cameraOffset:0}:design,[editingTour,design])
+  const shown=useMemo<Design>(()=>editingTour?{...design,move:'wander',cameraOffset:0}:topView?design:program,[editingTour,design,topView,program])
   const [boardWidth,boardHeight]=boardDimensions(design.layout,1)
   const repeating=design.layout==='plain'||design.layout==='scatter'||design.layout==='grid'
   const mode=topView?' top-view'+(repeating?' repeat-view':''):''
@@ -111,6 +118,7 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
 
   useLayoutEffect(()=>{
     pulse.reset()
+    engine.current?.resetGesture()
     if(topView||!active||!playing)repaint.current?.()
   },[active,playing,topView,large,design.pointer,design.preset,pulse])
 
@@ -138,12 +146,23 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
     const change=()=>{if(!document.fullscreenElement && fullRef.current) exit()}
     const key=(e:KeyboardEvent)=>{
       if(e.key==='Escape' && fullRef.current) return exit()
+      if(e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)return
       if(e.repeat || e.metaKey || e.ctrlKey || e.altKey || !active ||
          (e.target instanceof HTMLInputElement&&e.target.type!=='range') || document.querySelector('[role=dialog]'))return
       if(!topView && ['BracketLeft','BracketRight','Digit0'].includes(e.code)){
         e.preventDefault()
         const speed=e.code==='Digit0'?1:stepSpeed(latest.current.speed,e.code==='BracketLeft'?-1:1)
         motion({speed})
+        wake()
+        return
+      }
+      if(!topView && playlist(latest.current) && !(e.target instanceof HTMLInputElement) &&
+        (e.key==='ArrowLeft'||e.key==='ArrowRight')){
+        e.preventDefault()
+        const d=latest.current
+        elapsed.current=seekScene(d,locate(d,elapsed.current).index+(e.key==='ArrowRight'?1:-1))
+        repaint.current?.()
+        refreshTime(v=>v+1)
         wake()
         return
       }
@@ -201,13 +220,17 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
     latestView.current=view
     if(outline.current && !drag.current)outline.current.hidden=true
     repaint.current?.()
-  },[shown,view,topView])
+  },[shown,design,view,topView])
   useLayoutEffect(()=>{
     const c=canvas.current!
     const surface=engine.current ??= new Surface(c)
-    let last=0, request=0, width=0,height=0
+    let last=0, request=0, width=0,height=0,scene=-1
     const render=()=>{
       const d=latest.current
+      if(!topView&&playlist(d)){
+        const index=locate(d,elapsed.current).index
+        if(scene!==index){scene=index;onScene(index)}
+      }
       surface.draw(d,width,height,editingTour?0:elapsed.current,undefined,topView?{...latestView.current,guide}:undefined,
         playing&&active&&!topView&&!drag.current?pulse.sample():undefined)
       if(!topView || !surface.current || !surface.frame || !width || !height)return
@@ -241,7 +264,8 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
     function step(t:number){
       if (topView || !playing || !active || document.hidden) return
       const delta=last ? Math.min(t-last,100) : 0
-      if (!drag.current) {
+      const typing=playlist(latest.current)&&document.activeElement?.matches('.editor .text-field,.editor .numeric input,.scene-options .numeric input')
+      if (!drag.current && !typing) {
         elapsed.current+=delta/1000
         render()
       }
@@ -270,7 +294,7 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
   },[playing,active,elapsed,large,topView,guide,editingTour])
 
   function targetAt(e:ReactPointerEvent<HTMLCanvasElement>) {
-    if(shown.move==='tour' || large || e.shiftKey)return
+    if(shown.move==='tour' || (!topView&&design.pointer==='operate'&&playing) || large || e.shiftKey)return
     const b=e.currentTarget.getBoundingClientRect()
     return engine.current?.pick((e.clientX-b.left-b.width/2)/b.width,(e.clientY-b.top-b.height/2)/b.width)
   }
@@ -286,10 +310,14 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
     box.style.width=item.w*scale+'px'
     box.style.height=item.h*scale+'px'
   }
+  function operate(e:ReactPointerEvent<HTMLCanvasElement>){
+    return !topView && playing && active && design.pointer==='operate' && !(e.type==='pointerdown'&&e.shiftKey) && engine.current?.operate(e.nativeEvent)
+  }
   function reactTo(e:ReactPointerEvent<HTMLCanvasElement>){
-    if(!topView && playing && active && design.pointer!=='off')pulse.touch(e.nativeEvent,e.currentTarget)
+    if(!topView && playing && active && design.pointer!=='off' && design.pointer!=='operate')pulse.touch(e.nativeEvent,e.currentTarget)
   }
   function begin(e:ReactPointerEvent<HTMLCanvasElement>) {
+    if(operate(e))return
     if(e.button===0)reactTo(e)
     const camera=engine.current?.current
     if(!camera || drag.current || e.button!==0 || !e.isPrimary || large) return
@@ -304,6 +332,7 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
   function pan(e:ReactPointerEvent<HTMLCanvasElement>) {
     const g=drag.current
     if(!g) {
+      if(operate(e))return
       reactTo(e)
       if(e.pointerType==='mouse' && !large){
         const item=targetAt(e)
@@ -331,7 +360,8 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
   }
   function end(e:ReactPointerEvent<HTMLCanvasElement>) {
     const g=drag.current
-    if(g?.id!==e.pointerId)return
+    if(!g){operate(e);return}
+    if(g.id!==e.pointerId)return
     drag.current=null
     highlight()
     if(outline.current)outline.current.style.transform=''
@@ -344,7 +374,7 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
     <div className="viewport">
       <div className="paper">
       <canvas ref={canvas} aria-label={topView?'顶视图，'+topHint:'动态壁纸预览，拖动可调整取景'} role="img"
-        title={large?undefined:topView?topHint:canMove?'点按图案查看设置，拖动图案调整位置，拖动空白处调整取景':
+        title={large?undefined:topView?topHint:design.pointer==='operate'?'点按或拖动场景，按 T 编辑图案':canMove?'点按图案查看设置，拖动图案调整位置，拖动空白处调整取景':
           design.move==='tour'?'拖动调整取景':'点按图案查看设置或替换，拖动调整取景'}
         onPointerDown={begin} onPointerMove={pan} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
         onPointerLeave={()=>{if(!drag.current)highlight()}} onDoubleClick={topView?undefined:enlarge}/>
@@ -374,7 +404,7 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
           <Grid2X2 size={16}/>顶视编辑
         </button>}
       </div>
-      {!playing && !large && <Timeline design={design} elapsed={elapsed} paint={()=>repaint.current?.()}/>}
+      {!playing && !large && <Timeline key={revision} design={program} elapsed={elapsed} paint={()=>repaint.current?.()}/>}
       <div className="control-set">
         <button className={'glass'+(liked?' liked':'')} onClick={like} aria-label={liked?'取消收藏':'收藏壁纸'} title={liked?'取消收藏':'收藏壁纸'} aria-pressed={liked}>
           <Heart fill={liked?'currentColor':'none'} size={19}/>

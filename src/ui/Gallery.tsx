@@ -1,17 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, ChevronLeft, ChevronRight, CirclePlus } from 'lucide-react'
-import { START, EMPTY, elementOptions, PRESETS, preset } from '../art/design'
+import { catalog, classic, scenePreset } from '../art/playlist'
+import { elementOptions, PRESETS } from '../art/design'
 import { Still } from './parts'
 
-const scenes=[START,EMPTY,...PRESETS.map((_,i)=>i).filter(i=>i!==START&&i!==EMPTY)].map(index=>{
+const scenes=catalog.map(index=>{
   const p=PRESETS[index]
-  const design=preset(index)
+  const design=scenePreset(index)
   return {index,design,name:p.name,options:elementOptions(design.layout,design.ids.length)}
 })
 const groups=[
   {label:'全部',list:scenes},
+  {label:'互动',list:scenes.filter(p=>classic.includes(p.index))},
   {label:'可添加',list:scenes.filter(p=>p.options.canAdd)},
-  {label:'仅替换',list:scenes.filter(p=>!p.options.canAdd)},
+
 ]
 
 export default function Gallery({selected,count,select}:{selected:number;count:number;select:(index:number)=>void}) {

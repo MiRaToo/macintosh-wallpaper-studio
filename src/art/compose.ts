@@ -1,6 +1,7 @@
 import { digitData, digits, localTime, clockHands } from './clock'
 import { Bitmap, fitGlyph, type Glyph } from './bitmap'
 import { activeIds, aspect, type Design, type Layout, hasText, tourLayouts } from './design'
+import { actionTime, performanceLayer, type Gesture } from './story'
 import { type PixelIcon } from './icons'
 import { pose, animatedIcons, type Pose } from './actors'
 const mx=(id:string,f:Pose)=>id==='pointer'?f.dx:0
@@ -11,7 +12,10 @@ export { letterIcon, pixelText } from './typography'
 export type Stop = { x:number; span:number; layout:Layout }
 export type Placement = { key:string; id:string; left:number; top:number; w:number; h:number }
 type Vacancy={x:number;y:number}
-export type Plane = { single?:boolean; map: Bitmap; span: number; travel: number; stops?:Stop[]; placements?:Placement[]; vacancy?:Vacancy }
+export type Plane = {
+  perform?:(t:number,now:Date,g?:Gesture)=>boolean
+  padding?:number
+  single?:boolean; map: Bitmap; span: number; travel: number; stops?:Stop[]; placements?:Placement[]; vacancy?:Vacancy }
 type Stamp = [id: string, x: number, y: number]
 
 function generator(seed: number) {
@@ -337,7 +341,7 @@ function desk(d: Design, now: Date, f:Pose): Plane {
     const count = Math.min(items.length,5)
     const status = count + (count===1?' item':' items') + '        128K in disk'
     b.fill(9,33,203,1).fill(9,35,203,1).paste(pixelText(status,184,10),14,19)
-    const labels=[d.text,'System','Untitled','Notes','Trash']
+    const labels=[d.text,'System','Untitled',d.script?'Folder':'Notes','Trash']
     for(const [i,x,y] of [[0,110,57],[1,44,57],[2,176,57],[3,59,117],[4,160,117]]) {
       const cx=x+(i===0?0:(x<110?1:-1)*Math.round(px*.42))
       markVacancy(i,cx,y)
@@ -345,13 +349,14 @@ function desk(d: Design, now: Date, f:Pose): Plane {
       const icon=g(i),w=icon[0].length,h=icon.length
       const title=i===0 && setting?setting.lines[0]:pixelText(labels[i],54,10,i===0?d.letterFace:'classic')
       const left=cx-Math.floor(w/2)+mx(items[i].id,f), top=y-Math.floor(h/2)+my(items[i].id,f)
-      if(i===0)b.fill(left-2,top-2,w+4,h+4).paste(icon,left,top,1,'clear')
+      const selected=i===0&&!d.script
+      if(selected)b.fill(left-2,top-2,w+4,h+4).paste(icon,left,top,1,'clear')
       else b.paste(icon,left,top)
       record(i,bounds(icon,left,top))
       if(title.length) {
         const tx=cx-Math.floor(title[0].length/2)
-        b.fill(tx-3,y+19,title[0].length+6,Math.max(14,title.length+4),i===0?'ink':'clear')
-        b.paste(title,tx,y+21,1,i===0?'clear':'ink')
+        b.fill(tx-3,y+19,title[0].length+6,Math.max(14,title.length+4),selected?'ink':'clear')
+        b.paste(title,tx,y+21,1,selected?'clear':'ink')
       }
     }
     return {map:b,span:191,travel:.85,placements,vacancy}
@@ -427,6 +432,18 @@ function desk(d: Design, now: Date, f:Pose): Plane {
   if(d.layout === 'paint') {
     b.fill(0,0,224,168,'check')
     frame(b,9,12,203,131,'Paint')
+    if(d.script){
+      b.fill(10,26,201,116,'clear')
+      for(let i=0;i<6;i++){
+        const top=28+i*18
+        b.rect(12,top,31,19)
+        markVacancy(i,27,top+9)
+        if(items[i])record(i,stamp(b,fitIcon(items[i],24,15),27-112,top+9-84))
+      }
+      b.rect(45,29,164,100)
+      for(let i=0;i<10;i++)b.rect(46+i*16,131,17,9).fill(47+i*16,132,15,7,(['light','dark','check','ink','clear'] as const)[i%5])
+      return {map:b,span:202,travel:1.25,placements,vacancy}
+    }
     for(let i=0;i<10;i++) {
       const x=14+i*19
       b.rect(x,29,20,18)
@@ -504,6 +521,25 @@ function composeScene(d: Design, now: Date, seconds: number, ratio:number): Plan
 // Build one continuous print for the screen saver. The camera crosses
 // the joins at full speed instead of cutting between separate canvases.
 export function compose(d: Design, now = new Date(), seconds = 0, ratio=aspect(d.ratio)): Plane {
+  if(d.script&&d.move!=='tour'){
+    const base=composeScene(d,now,seconds,16/9)
+    const perform=performanceLayer(d,base)
+    const height=base.map.height===168?paperHeight(ratio):base.map.height
+    const padding=(height-base.map.height)/2
+    const map=padding?new Bitmap(base.map.width,height,true):base.map
+    if(padding){
+      map.fill(0,0,map.width,height,d.layout==='time'?'light':'check')
+      map.data.set(base.map.data,padding*map.width)
+    }
+    const update=(time:number,instant:Date,g?:Gesture)=>{
+      const changed=perform(time,instant,g)
+      if(changed && padding)map.data.set(base.map.data,padding*map.width)
+      return changed
+    }
+    update(Math.floor(actionTime(d,seconds)*24)/24,now)
+    const placements=padding?base.placements?.map(p=>({...p,top:p.top+padding})):base.placements
+    return {...base,map,placements,padding,perform:update}
+  }
   if(d.move!=='tour') return composeScene(d,now,seconds,ratio)
   const layouts = tourLayouts(d.layout)
   const source=activeIds(d)
@@ -548,7 +584,7 @@ export function patternKey(d: Design, now: Date, seconds: number, ratio=aspect(d
   let key=designKeys.get(d)
   if(!key) {
     const ids=activeIds(d)
-    key=JSON.stringify([d.layout,ids,d.seed,d.density,hasText(d)?[d.text,d.letterFace,d.fontSize]:'',d.move==='tour',d.offsets,d.slots,
+    key=JSON.stringify([d.layout,ids,d.seed,d.density,hasText(d)?[d.text,d.letterFace,d.fontSize]:'',d.move==='tour',d.script,d.actionRate,d.selectText,d.showCursor,d.actors,d.volumeStyle,d.offsets,d.slots,
       d.custom.filter(c=>ids.includes(c.id)).map(c=>[c.id,c.glyph,c.lettering])])
     designKeys.set(d,key)
   }

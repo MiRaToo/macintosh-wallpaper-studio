@@ -2,7 +2,7 @@
 
 static const NSUInteger maxItems = 32;
 static const NSUInteger maxBytes = 1536 * 1024;
-static NSString *const builtInName = @"内置 · 屏保巡游";
+static NSString *const builtInName = @"内置 · 经典演示";
 
 // Only strip the extension on the way in. A design can itself be called
 // "Wallpaper.html", in which case its exported file is Wallpaper.html.html.

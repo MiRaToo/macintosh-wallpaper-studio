@@ -1,3 +1,4 @@
+import { upgrade } from './playlist'
 import { hasText, usedDesign, validDesign, type Design } from './design'
 import { EFFECTS, POINTERS } from './motion'
 import { artworkName } from './artworkName'
@@ -16,7 +17,8 @@ export function readArtwork(source:string):Artwork | undefined {
   const end=source.indexOf('</script>',start+marker.length)
   if(end<0)return
   try {
-    const {design,elapsed,name}=JSON.parse(source.slice(start+marker.length,end))
+    const {design:stored,elapsed,name}=JSON.parse(source.slice(start+marker.length,end))
+    const design=upgrade(stored)
     if(!validDesign(design)||!Number.isFinite(elapsed)||elapsed<0||elapsed>1e9)return
     const title=artworkName(name)
     return {design:usedDesign(design),elapsed,...(title?{name:title}:{})}

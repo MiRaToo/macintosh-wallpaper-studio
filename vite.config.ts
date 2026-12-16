@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { standaloneDocument } from './src/art/document'
-import { preset } from './src/art/design'
+import { demoDesign } from './src/art/playlist'
 
 function thirdPartyNotices() {
   const lock=JSON.parse(readFileSync('package-lock.json','utf8')) as {
@@ -60,7 +60,7 @@ export default defineConfig({
         if(native){
           const template=resolve('mac/build/Macintosh-Live.html')
           mkdirSync(resolve('mac/build'),{recursive:true})
-          writeFileSync(template,standaloneDocument({...preset(0),move:'tour',spectrum:true},0,player))
+          writeFileSync(template,standaloneDocument(demoDesign(),0,player))
           execFileSync('/bin/sh',['mac/build.sh',template],{stdio:'inherit'})
           return 'export default '+JSON.stringify(readFileSync(archive).toString('base64'))
         }
@@ -68,7 +68,7 @@ export default defineConfig({
       },
       async writeBundle({dir}){
         if(!dir||!player)return
-        const demo=standaloneDocument({...preset(0),move:'tour',spectrum:true},0,player)
+        const demo=standaloneDocument(demoDesign(),0,player)
         writeFileSync(resolve(dir,'Macintosh-Live.html'),demo)
         // Keep the old renderer isolated in the comparison page. The
         // editor and standalone player ship only the native bitmap cuts.

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { upgrade } from './art/playlist'
 import { START, preset, usedDesign, validDesign, type Design } from './art/design'
 import type { Artwork } from './art/document'
 import { artworkName } from './art/artworkName'
@@ -22,15 +23,16 @@ export function storeFavorites(saved: Saved[]) {
 }
 export function getFavorites() {
   const items=read<Saved[]>(SAVED_KEY,[])
-  return Array.isArray(items) ? items.filter(i => i && validDesign(i.design) && typeof i.id === 'string' &&
+  return Array.isArray(items) ? items.map(i=>({...i,design:upgrade(i?.design) as Design})).filter(i => i && validDesign(i.design) && typeof i.id === 'string' &&
     typeof i.name==='string' && Number.isFinite(i.elapsed) && i.elapsed>=0).map(i=>({...i,design:usedDesign(i.design)})) : []
 }
 type Draft = {design:Design; name?:string}
 function first():Draft {
-  const stored=read<(Design & {draftName?:string})|null>(DRAFT_KEY,null)
+  const raw=read<(Design & {draftName?:string})|null>(DRAFT_KEY,null)
+  const stored=upgrade(raw)
   if(!validDesign(stored)||JSON.stringify(stored)===JSON.stringify(preset(0)))return {design:preset(START)}
-  const {draftName,...design}=stored
-  return {design,name:artworkName(draftName)||undefined}
+  const {draftName,...design}=stored as Design & {draftName?:string}
+  return {design,name:artworkName(draftName??raw?.draftName)||undefined}
 }
 type History = { back: Draft[]; current: Draft; forward: Draft[]; last?:string; changed?:number }
 export function useDesign() {

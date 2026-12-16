@@ -12,9 +12,15 @@ Make animated Macintosh-style wallpapers with pixel icons, bitmap lettering, and
 
 The editor and Mac plug-in use Simplified Chinese. The labels below match what you’ll see on screen.
 
-1. **Personalize the greeting.** Choose **你好，Mac** (Hello, Mac) from the 15 presets and type your name. Click **Aa** to switch between classic and monospaced pixel fonts. Drag the slider to change the font size.
+1. **Personalize the greeting.** Choose **你好，Mac** (Hello, Mac) from the 12 presets and type your name. Click **Aa** to switch between classic and monospaced pixel fonts. Drag the slider to change the font size.
 2. **Arrange the icons.** Try **经典图标** (Classic Icons) and press **T** for a top-down view. Drag icons into place or draw a new one on the 32 × 32 grid. Presets marked **可添加** let you add icons. In **仅替换** presets, you can swap the icons in the existing slots.
-3. **Set the wallpaper in motion.** Press **T** to return to the preview. Under **屏保动效** (Screen Saver Effects), choose **消散重组** (Dissolve and Reassemble) or **波浪扫过** (Wave). For an interactive effect, select **鼠标互动 → 拨散像素** and move the pointer to scatter the pixels. Press **F** for full screen and use `[` and `]` to adjust playback from 0.25× to 4×.
+3. **Set the wallpaper in motion.** Press **T** to return to the preview. Under **播放** (Playback), choose **消散重组** (Dissolve and Reassemble) or **波浪扫过** (Wave). For an interactive effect, select **鼠标互动 → 拨散像素** and move the pointer to scatter the pixels. Press **F** for full screen and use `[` and `]` to adjust playback from 0.25× to 4×.
+
+## Build a playlist
+
+Open **单幕预设 → 互动** to play any of the six interactive scenes separately. **六幕示例** loads a two-minute example. **加入编排** adds the current design to your playlist. In **轮播编排**, add presets or saved single scenes, reorder them, and adjust each duration. The arrow keys jump between scenes.
+
+Use **播放** for typing, selection, pointer gestures, and animated speaker patterns. The speaker follows an animation cycle without sampling audio. HTML retains live interaction. Video renders the automatic choreography.
 
 ## Save your work
 

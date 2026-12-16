@@ -103,7 +103,7 @@ export default function Editor({design:d,edit,reset,randomize,palette,library,mo
               const action=dynamic?'设置'+item.name+'动作':'编辑'+item.name
               return <button key={item.id} aria-label={action} aria-description={pos}
                 title={(pos?pos+' · ':'') +action} onClick={()=>library(item.id)}>
-                {['clock','watch','digital'].includes(item.id)?<TimePixel id={item.id} design={d}/>:<Pixel glyph={item.glyph}/>}
+                {['clock','watch','digital','speaker'].includes(item.id)?<TimePixel id={item.id} design={d}/>:<Pixel glyph={item.glyph}/>}
                 {dynamic?<SlidersHorizontal aria-hidden className="tile-edit" size={10}/>:<Pencil aria-hidden className="tile-edit" size={10}/>}
                 {!o.free&&<small>{pos}</small>}
               </button>
@@ -139,7 +139,7 @@ export default function Editor({design:d,edit,reset,randomize,palette,library,mo
       {icons.length>0&&<>
       <Range label="图案大小" min={55} max={175} value={d.size} unit="%" change={size=>edit({size},'size')}/>
       {(!plain||icons.length>1)&&<Range label={special ? '图案位置' : '排列密度'} min={10} max={100} value={d.density} unit="%" change={density=>edit({density},'density')}/>}
-      <Range label="倾斜角度" min={-45} max={45} value={d.angle} unit="°" change={angle=>edit({angle},'angle')}/>
+      <Range label="倾斜角度" step={.5} min={-45} max={45} value={d.angle} unit="°" change={angle=>edit({angle},'angle')}/>
       </>}
     </section>
     </div>:<section className="motion-panel editor-motion" key={page}>

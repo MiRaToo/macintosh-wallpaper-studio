@@ -1,3 +1,6 @@
+import { locate, sceneSeconds } from './playlist'
+import { actionTime, curtain, dragGesture, gesture, type Gesture } from './story'
+import { playlist, shotLength } from './design'
 import { pose } from './actors'
 import { compose, hit, patternKey, type Plane } from './compose'
 import { camera, colors, pointOnPlane, topCamera, type TopView, type Camera, type RGB } from './camera'
@@ -7,6 +10,23 @@ import { motionFrame, type Impulse } from './motion'
 import { fields, movingPath, noise, type Fields } from './effectMath'
 
 type Shades = ReturnType<typeof colors>
+
+// Fade the paper to the same midpoint color on either side of a cut.
+// Use the neighbor's boundary color, even when it cycles its palette.
+function paper(d:Design,t:number,frames:Design[]|undefined,index:number,local:number){
+  const shades=colors(d,t)
+  if(!frames||frames.length<2)return shades
+  const length=shotLength(d)
+  const distance=Math.min(local,length-local)
+  if(distance>=1)return shades
+  const other=frames[(index+(local<1?-1:1)+frames.length)%frames.length]
+  const neighbor=colors(other,shotLength(other)/other.speed/2)
+  const weight=.5*(1-distance)**2
+  for(const k of ['ink','light','base'] as const){
+    shades[k]=shades[k].map((c,i)=>c+(neighbor[k][i]-c)*weight) as RGB
+  }
+  return shades
+}
 
 // Add a separable Gaussian approximation on a torus. The alpha field is
 // generated once per change to the composition, never per display frame.
@@ -53,7 +73,7 @@ class GLRenderer {
     gl.linkProgram(program)
     if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program)||'Program error')
     gl.useProgram(program)
-    for(const key of ['singlePanel','viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','pointerField']) {
+    for(const key of ['singlePanel','viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','curtain','pointerField']) {
       this.uniforms[key]=gl.getUniformLocation(program,key)
     }
     const position = gl.getAttribLocation(program,'position')
@@ -95,6 +115,8 @@ class GLRenderer {
     gl.uniform2f(u.rotation,cam.cos,cam.sin)
     gl.uniform3f(u.lens,cam.span,cam.squash,cam.tilt)
     gl.uniform3f(u.finish,d.gap/100,d.strength/100,d.relief/100)
+    const ramp=fx.transition
+    gl.uniform3f(u.curtain,ramp?.dx??0,ramp?.dy??0,ramp?.progress??1)
     gl.uniform2f(u.sweep,fx.dissolve,fx.wave)
     gl.uniform4f(u.pointerField,fx.x,fx.y,fx.radius,fx.power)
     gl.uniform3fv(u.paper,shades.base)
@@ -160,7 +182,7 @@ class ClassicRenderer {
     c.shadowColor=cssColor(shades.ink).replace('rgb','rgba').replace(')',','+d.relief/200+')')
     c.shadowOffsetY=scale*.42
     c.shadowBlur=scale*1.1
-    const moving=fx.dissolve!==-2 || fx.wave!==-2 || fx.power!==0
+    const moving=fx.transition || fx.dissolve!==-2 || fx.wave!==-2 || fx.power!==0
     c.fill(moving ? movingPath(plane,cam,w,h,d.gap/200,fx) : this.paths(plane,cam,scale,w,h,d.gap/200))
     c.restore()
   }
@@ -170,6 +192,51 @@ export class Surface {
   private engine: GLRenderer|ClassicRenderer
   private key = ''
   private layer?: Plane
+  private input?:Gesture
+  private contact?:number
+  private tick=-1
+  private scene?:Design
+  private currentIndex=-1
+  private lastPhase=0
+  resetGesture(){
+    this.contact=undefined
+    this.input=undefined
+    this.tick=-1
+  }
+  operate(e:PointerEvent){
+    const cam=this.current,layer=this.layer
+    if(!cam||!layer||!this.scene||!e.isPrimary)return false
+    const down=e.type==='pointerdown'
+    if(down?e.button!==0:e.pointerId!==this.contact)return false
+    const box=this.canvas.getBoundingClientRect()
+    if(!box.width)return false
+    const dx=(e.clientX-box.left-box.width/2)/box.width
+    const dy=(e.clientY-box.top-box.height/2)/box.width
+    const p=pointOnPlane(cam,dx,dy)
+    const wrap=(n:number,w:number)=>Math.floor(((n+w/2)%w+w)%w)
+    const padding=layer.padding??0
+    const point:[number,number]=[wrap(p.x+cam.x,layer.map.width),wrap(p.y+cam.y,layer.map.height)-padding]
+    if(down){
+      const target=this.pick(dx,dy)
+      if(target)target.top-=padding
+      const g=gesture(this.scene.layout,point,target,this.input)
+      if(!g)return false
+      this.input=g
+      this.contact=e.pointerId
+      this.canvas.setPointerCapture(e.pointerId)
+    }else if(this.input){
+      if(e.type==='pointercancel'||e.type==='lostpointercapture')this.resetGesture()
+      else {
+        dragGesture(this.input,point)
+        if(e.type==='pointerup'){
+          this.input.down=false
+          this.contact=undefined
+        }
+      }
+    }
+    this.tick=-1
+    return true
+  }
   current?: Camera
   frame?: Camera
   lost = false
@@ -189,23 +256,46 @@ export class Surface {
   }
   draw(d: Design, width: number, height: number, seconds = 0, now = new Date(),top?:TopView,interaction?:Impulse) {
     if(this.lost || width<1 || height<1) return
+    const program=d
+    const frames=playlist(program)
+    const at=locate(program,seconds)
+    if(frames){
+      d=at.design
+      seconds=sceneSeconds(d,at.local)
+    }
+    const phase=d.script?actionTime(d,seconds):0
+    if(this.input&&(phase<this.lastPhase||this.currentIndex!==at.index||this.scene!==d||d.pointer!=='operate'||top))this.resetGesture()
+    this.lastPhase=phase
+    this.currentIndex=at.index
+    this.scene=d.script&&!top?d:undefined
     const ratio=top?aspect(d.ratio):width/height
+    if(top&&d.script)d={...d,script:false}
     const t=top?0:seconds
     const stamp=top?new Date(Math.floor(now.getTime()/60000)*60000):now
     const key = Object.values(pose(d,stamp,t)).join(',')+'|'+patternKey(d,stamp,t,ratio)+(this.engine instanceof ClassicRenderer?'/'+d.gap:'')
     if(this.key!==key || !this.layer) {
       this.layer=compose(d,stamp,t,ratio)
-      this.engine.update(this.layer)
-      this.key=key
+      this.tick=-1
     }
+    let changed=this.key!==key
+    if(this.layer.perform){
+      const tick=Math.floor(phase*24)
+      if(tick!==this.tick){
+        changed=this.layer.perform(tick/24,stamp,this.input)||changed
+        this.tick=tick
+      }
+    }
+    if(changed)this.engine.update(this.layer)
+    this.key=key
     const {canvas}=this
     if (canvas.width !== width) canvas.width = width
     if (canvas.height !== height) canvas.height = height
     this.frame=camera(d,this.layer,seconds,ratio)
     if(this.engine instanceof ClassicRenderer)this.frame.tilt=0
     this.current=top?topCamera(d.layout,this.layer,this.frame,width/height,top,ratio):this.frame
-    const fx=fields(top?undefined:motionFrame(d,seconds,interaction))
-    this.engine.paint(top?{...d,relief:0}:d,this.layer,this.current,colors(d,seconds),fx)
+    const ramp=!top&&(frames||d.script||d.move==='track')?curtain(d,seconds):undefined
+    const fx=fields(top?undefined:motionFrame(d,seconds,interaction),ramp)
+    this.engine.paint(top?{...d,relief:0}:d,this.layer,this.current,paper(d,seconds,frames,at.index,at.local),fx)
   }
   pick(dx:number,dy:number){
     if(!this.current||!this.layer?.placements)return

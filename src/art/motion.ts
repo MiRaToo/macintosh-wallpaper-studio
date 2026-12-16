@@ -1,7 +1,7 @@
 import { period, type Design } from './design'
 
 export const EFFECTS={off:'关闭',dissolve:'消散重组',wave:'波浪扫过'}
-export const POINTERS={off:'关闭',ripple:'像素涟漪',scatter:'拨散像素'}
+export const POINTERS={off:'关闭',ripple:'像素涟漪',scatter:'拨散像素',operate:'操作场景'}
 export type SceneEffect=keyof typeof EFFECTS
 export type PointerEffect=keyof typeof POINTERS
 export type Impulse={x:number;y:number;age:number;power:number}
@@ -30,7 +30,7 @@ export function motionFrame(d:Design,seconds:number,interaction?:Impulse):Motion
   const phase=(seconds/interval%1-start)/duration
   const effect=phase>0 && phase<1 ? d.effect??'dissolve':'off'
   const pointer=d.pointer??'ripple'
-  return {effect,phase:effect==='off'?0:phase,pointer,impulse:pointer==='off'?undefined:interaction}
+  return {effect,phase:effect==='off'?0:phase,pointer,impulse:pointer==='off'||pointer==='operate'?undefined:interaction}
 }
 
 // Pointer motion belongs to the live viewer. Use real time so that the
