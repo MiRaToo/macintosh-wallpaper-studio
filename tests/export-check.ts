@@ -57,13 +57,13 @@ async function test() {
     const second=sample(view)
     layer.draw(art,960,540,period(art),new Date(fixed))
     const end=sample(view)
-    check(difference(start,second)>1,'动画没有变化 '+n)
+    if(art.cameraSpeed!==0)check(difference(start,second)>1,'动画没有变化 '+n)
     check(difference(start,end)<.5,'循环端点不同 '+n)
     const plane=compose(art,new Date(fixed))
     layer.draw(art,960,540,0,new Date(fixed),homeView)
     const top=layer.current!
     check(top.tilt===0 && top.squash===1 && top.sin===0,'顶视图形变 '+n)
-    check(difference(start,sample(view))>1,'顶视图未切换 '+n)
+    if(art.ids.length)check(difference(start,sample(view))>1,'顶视图未切换 '+n)
     for(const item of plane.placements!){
       const x=(item.left+(item.w-plane.map.width)/2-top.x)/top.span
       const y=(item.top+(item.h-plane.map.height)/2-top.y)/top.span

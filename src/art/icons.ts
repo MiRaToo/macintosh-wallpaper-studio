@@ -1,3 +1,4 @@
+import { digits } from './clock'
 import type { Lettering } from './typography'
 import { Bitmap, sprite, type Glyph } from './bitmap'
 
@@ -439,6 +440,7 @@ export const BUILT_INS: PixelIcon[] = [
   icon('query','启动盘','电脑',queryDisk),
   icon('globe','地球','电脑',globe),
   icon('clock','时钟','生活',clock),
+  icon('digital','数字时间','生活',digits('09:42')),
   icon('camera','相机','生活',camera),
   icon('game','手柄','生活',gamepad),
   icon('glasses','眼镜','生活',glasses),

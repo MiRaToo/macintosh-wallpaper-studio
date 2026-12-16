@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Check, Eraser, FlipHorizontal2, ImagePlus, Pencil, Redo2, Trash2, Undo2, Type } from 'lucide-react'
+import { isDynamic } from '../art/actors'
 import { type PixelIcon } from '../art/icons'
 import { type Glyph, type Point } from '../art/bitmap'
 import { ideographic, letterIcon, pixelText, type Lettering } from '../art/typography'
@@ -18,7 +19,12 @@ type Props={
 }
 
 type Brush = { start:Glyph; prev:Point; id:number; erase:boolean }
-export default function PixelEditor({source,cancel,complete,swap,remove,canPromote}:Props) {
+export default function PixelEditor(props:Props) {
+  if(props.source&&isDynamic(props.source.id))return null
+  return <StaticPixelEditor {...props}/>
+}
+
+function StaticPixelEditor({source,cancel,complete,swap,remove,canPromote}:Props) {
   const [glyph,set]=useState<Glyph>(()=>centerGlyph(source?.glyph))
   const [name,label]=useState(source?.name??'我的图案')
   const [undo,back]=useState<Glyph[]>([]), [redo,forward]=useState<Glyph[]>([])

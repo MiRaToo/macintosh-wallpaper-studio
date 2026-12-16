@@ -1,4 +1,4 @@
-import { Heart, Download, Undo2, Redo2 } from 'lucide-react'
+import { Heart, Download, Undo2, Redo2, Zap } from 'lucide-react'
 import { type Glyph, sprite } from '../art/bitmap'
 
 // Small bitmap lettering specifically for the studio masthead.
@@ -40,6 +40,18 @@ export default function Header(p:Props) {
   return <header className="topbar">
     <div className="container bar-inner">
       <Logo/>
+      <nav className="studio-links" aria-label="项目与支持">
+        <a href="https://github.com/MiRaToo/macintosh-wallpaper-studio" target="_blank" rel="noopener noreferrer" aria-label="GitHub 项目仓库（新标签页打开）" title="在 GitHub 查看源码">
+          <svg viewBox="0 0 24 24" fill="currentColor" width="19" height="19" aria-hidden="true">
+            <path d="M12 .65a11.65 11.65 0 0 0-3.68 22.7c.58.11.8-.25.8-.56v-2.18c-3.26.7-3.94-1.39-3.94-1.39-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.08-.7.08-.7 1.17.08 1.79 1.2 1.79 1.2 1.04 1.8 2.73 1.28 3.4.98.11-.76.41-1.28.75-1.58-2.6-.3-5.33-1.3-5.33-5.77 0-1.28.46-2.33 1.2-3.15-.12-.3-.52-1.49.12-3.1 0 0 .98-.32 3.2 1.19a11 11 0 0 1 5.84 0c2.22-1.51 3.2-1.19 3.2-1.19.64 1.61.24 2.8.12 3.1.75.82 1.2 1.87 1.2 3.15 0 4.48-2.74 5.47-5.34 5.76.42.37.79 1.08.79 2.18v3.2c0 .31.21.67.8.56A11.65 11.65 0 0 0 12 .65Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="https://afdian.com/a/mirato" target="_blank" rel="noopener noreferrer" aria-label="爱发电，支持作者（新标签页打开）" title="在爱发电支持作者">
+          <Zap size={18} fill="currentColor" aria-hidden="true"/>
+          <span>爱发电</span>
+        </a>
+      </nav>
       <div className="actions">
         <div className="history">
           <button aria-label="撤销" title="撤销 (⌘Z)" className="icon-button" onClick={p.undo} disabled={!p.canUndo}><Undo2/></button>

@@ -19,7 +19,7 @@ const changed=(a:Uint8Array,b:Uint8Array)=>a.length!==b.length || a.some((bit,i)
 
 test('preset filters report precisely the rooms that actually have space',()=>{
   const names=(test:(d:Design)=>boolean)=>designs.filter(test).map(d=>PRESETS[d.preset].name)
-  assert.deepEqual(names(d=>opts(d).free),['经典图标','像素花园','月夜漫游','音乐时光','好时光','工作日'])
+  assert.deepEqual(names(d=>opts(d).free),['经典图标','像素花园','月夜漫游','音乐时光','好时光','工作日','居中笑脸','空白画布'])
   assert.deepEqual(names(d=>opts(d).canAdd && !opts(d).free),['心动瞬间','小小世界','像素文稿'])
   assert.deepEqual(names(d=>!opts(d).canAdd),['你好，Mac','复古时钟','创意画板','控制面板','初代桌面','几何纹样'])
   assert.deepEqual(names(d=>!!opts(d).field),['你好，Mac','像素文稿','初代桌面'])
@@ -27,7 +27,7 @@ test('preset filters report precisely the rooms that actually have space',()=>{
   assert.deepEqual(designs.filter(d=>!opts(d).canAdd).map(d=>opts(d).limit),[2,2,6,3,5,4])
 })
 
-test('every listed icon on all 15 presets exists on the sheet, can be clicked, and changes pixels on replacement',()=>{
+test('every listed icon on all presets exists on the sheet, can be clicked, and changes pixels on replacement',()=>{
   for(const d of designs){
     const plane=compose(d,now)
     assert.deepEqual(activeIds(d),d.ids)

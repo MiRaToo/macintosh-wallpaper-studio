@@ -48,12 +48,12 @@ test('transparent backgrounds stay clear under inversion and ordered dithering',
   assert.equal(dither.join('').replaceAll('.','').length,8)
 })
 
-test('all presets yield a repeatable nonempty one-bit image',()=>{
+test('only the empty canvas has no ink in its repeatable one-bit image',()=>{
   for(const d of designs){
     assert.ok(validDesign(JSON.parse(JSON.stringify(d))),d.layout)
     const a=compose(d,now), b=compose(structuredClone(d),now)
     assert.deepEqual(a.map.data,b.map.data)
-    assert.deepEqual(new Set(a.map.data),new Set([0,1]))
+    assert.deepEqual(new Set(a.map.data),new Set(d.ids.length?[0,1]:[0]))
     assert.ok(a.map.repeat)
     assert.equal(a.map.index(-1,-1),a.map.width*a.map.height-1)
   }

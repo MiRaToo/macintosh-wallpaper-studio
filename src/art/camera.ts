@@ -1,4 +1,4 @@
-import { PALETTES, period, type Design, type Layout, type Palette } from './design'
+import { cameraPosition, flowing, cameraProgress, easing, progressAt, PALETTES, period, type Design, type Layout, type Palette } from './design'
 import { type Plane } from './compose'
 
 export type RGB = [number, number, number]
@@ -25,13 +25,49 @@ export function colors(d: Design, seconds: number) {
   return { light:blend(a.light,b.light,f), base:blend(a.base,b.base,f), ink:blend(a.ink,b.ink,f) }
 }
 
+// The dial follows the image on screen. Undo the paper's rotation and
+// foreshortening, then move the lens in the opposite direction.
+export function slideVector(direction:number,tilt:number){
+  const heading=direction*Math.PI/180,rotation=tilt*Math.PI/180
+  const dx=-Math.cos(heading),dy=-Math.sin(heading)/.805
+  return {x:dx*Math.cos(rotation)+dy*Math.sin(rotation),
+          y:dy*Math.cos(rotation)-dx*Math.sin(rotation)}
+}
+function slideDistance(d:Design,time:number){
+  const turn=cameraPosition(d,time)
+  return 224*(Math.floor(turn)+progressAt(turn-Math.floor(turn),easing(d)))
+}
+// Rebase on the current frame before changing the path. This also lets a
+// pre-direction artwork adopt the new controls without losing its crop.
+export function switchPath(d:Design,time:number,slideReturn:boolean,live:Pick<Camera,'x'|'y'>,slideAngle=d.slideAngle??180):Partial<Design>{
+  return {slideReturn,slideAngle,x:live.x,y:live.y,
+    cameraOffset:-time/period(d)*(d.cameraSpeed??1)}
+}
+export function turnSlide(d:Design,seconds:number,slideAngle:number):Partial<Design>{
+  if(!flowing(d))return {slideAngle}
+  const old=slideVector(d.slideAngle!,d.angle),next=slideVector(slideAngle,d.angle)
+  const distance=slideDistance(d,seconds)
+  return {slideAngle,x:d.x+(old.x-next.x)*distance,y:d.y+(old.y-next.y)*distance}
+}
+
+// An arbitrary heading need not hit a tile boundary exactly. A recorded
+// loop retraces the selected axis, starting at the live viewing position.
+export function movieCamera(d:Design,time:number):Partial<Design>{
+  if(!flowing(d))return {}
+  const v=slideVector(d.slideAngle!,d.angle)
+  const distance=slideDistance(d,time)
+  return {slideReturn:true,cameraOffset:0,x:d.x+v.x*distance,y:d.y+v.y*distance}
+}
+
 export function camera(d: Design, plane: Plane, time: number, aspect: number) {
-  const phase = (time/period(d)) % 1
+  const u = cameraProgress(d,time)
+  const phase = plane.stops?u:progressAt(u,easing(d))
   const a = phase * 2 * Math.PI
   let angle = d.angle, scale = 1
   let x = d.x, y = d.y
   const r = plane.travel
   const fit=(layout:string)=>{
+    if(layout==='plain')return Math.max(.82,aspect*.55)
     if(['hello','time','write','focus','patterns'].includes(layout))return Math.max(1,aspect*.54)
     if(layout==='desktop'||layout==='control'||layout==='paint')return Math.max(1,aspect*.54,1.25-aspect*.2)
     return Math.max(.6,Math.min(1.25,Math.sqrt(aspect/1.77778)))
@@ -42,21 +78,33 @@ export function camera(d: Design, plane: Plane, time: number, aspect: number) {
     const index=Math.floor(phase*stops.length)
     const current=stops[index], next=stops[(index+1)%stops.length]
     const p=phase*stops.length-index
-    const t=p-.93*Math.sin(p*2*Math.PI)/(2*Math.PI)
+    const t=progressAt(p,easing(d))
     const end=next.x+(index===stops.length-1?plane.map.width:0)
     x+=current.x+(end-current.x)*t
-    y+=5*Math.sin(a*stops.length)
-    angle*=(index%2===1?-1:1)*Math.cos(p*Math.PI)
+    y+=5*Math.sin(2*Math.PI*t)
+    angle*=(index%2===1?-1:1)*Math.cos(t*Math.PI)
     view=current.span*fit(current.layout)*(1-t)+next.span*fit(next.layout)*t
-    scale=1-.15*Math.sin(p*Math.PI)**2
+    scale=1-.15*Math.sin(t*Math.PI)**2
   } else if (d.move === 'wander') {
     x += 9 * r * Math.sin(a)
     y += 4.5 * r * Math.sin(2*a)
     angle += r * 2.4 * Math.sin(a)
     scale = 1 + .04 * Math.sin(a)
   } else if (d.move === 'slide') {
-    x += plane.map.width * phase
-    y += 4 * r * Math.sin(a)
+    if(d.slideAngle===undefined){
+      // Older artworks keep their original one-tile horizontal orbit.
+      x += plane.single?plane.span*.2*Math.sin(a):plane.map.width*phase
+      y += 4*r*Math.sin(a)
+    }else{
+      const vector=slideVector(d.slideAngle,d.angle)
+      const distance=flowing(d)?slideDistance(d,time):Math.sin(a)*(plane.single?plane.span*.16:224/(2*Math.PI))
+      x+=vector.x*distance
+      y+=vector.y*distance
+      if(!plane.single){
+        x%=plane.map.width
+        y%=plane.map.height
+      }
+    }
   } else {
     scale = 1 + .125*Math.sin(a)
     angle += 3.5*Math.sin(a)
@@ -96,7 +144,7 @@ export function boardDimensions(layout:Layout,span:number):[number,number] {
 }
 export function topCamera(layout:Layout,plane:Plane,frame:Camera,ratio:number,view:TopView,outputRatio:number):Camera {
   const [width,height]=boardDimensions(layout,plane.span)
-  const free=layout==='scatter'||layout==='grid'
+  const free=layout==='plain'||layout==='scatter'||layout==='grid'
   let span=Math.max(width,ratio*height)
   if(view.guide){
     // Fit the entire real crop, including tall phone wallpapers, without

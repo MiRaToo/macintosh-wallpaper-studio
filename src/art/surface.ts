@@ -1,3 +1,4 @@
+import { pose } from './actors'
 import { compose, hit, patternKey, type Plane } from './compose'
 import { camera, colors, pointOnPlane, topCamera, type TopView, type Camera, type RGB } from './camera'
 import { aspect, type Design } from './design'
@@ -9,10 +10,8 @@ type Shades = ReturnType<typeof colors>
 
 // Add a separable Gaussian approximation on a torus. The alpha field is
 // generated once per change to the composition, never per display frame.
-function pixels(plane: Plane) {
+function pixels(plane: Plane, expanded:Uint8Array, row:Uint8Array, fresh:boolean) {
   const b = plane.map, w=b.width,h=b.height
-  const expanded = new Uint8Array(w*h*4)
-  const row = new Uint8Array(w*h)
   const bits=b.data
   for(let y=0; y<h; y++) {
     const start=y*w
@@ -28,8 +27,7 @@ function pixels(plane: Plane) {
     for(let x=0; x<w; x++) {
       const i=y*w+x
       expanded[4*i+1]=Math.min(255,row[a+x]+4*row[c+x]+6*row[i]+4*row[e+x]+row[f+x])
-      expanded[4*i+2]=noise(i)
-      expanded[4*i+3]=255
+      if(fresh){expanded[4*i+2]=noise(i); expanded[4*i+3]=255}
     }
   }
   return expanded
@@ -55,7 +53,7 @@ class GLRenderer {
     gl.linkProgram(program)
     if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program)||'Program error')
     gl.useProgram(program)
-    for(const key of ['viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','pointerField']) {
+    for(const key of ['singlePanel','viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','pointerField']) {
       this.uniforms[key]=gl.getUniformLocation(program,key)
     }
     const position = gl.getAttribLocation(program,'position')
@@ -69,15 +67,29 @@ class GLRenderer {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
   }
+  private width=0
+  private height=0
+  private rgba=new Uint8Array()
+  private blur=new Uint8Array()
   update(plane: Plane) {
     const {gl}=this
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,plane.map.width,plane.map.height,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels(plane))
+    const {width:w,height:h}=plane.map
+    const fresh=this.width!==w||this.height!==h
+    if(fresh){
+      this.width=w;this.height=h
+      this.rgba=new Uint8Array(w*h*4)
+      this.blur=new Uint8Array(w*h)
+    }
+    const data=pixels(plane,this.rgba,this.blur,fresh)
+    if(fresh)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,data)
+    else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data)
   }
   paint(d: Design, plane: Plane, cam: Camera, shades: Shades,fx:Fields) {
     const {gl,uniforms:u}=this
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
     gl.viewport(0,0,w,h)
     gl.uniform2f(u.viewport,w,h)
+    gl.uniform1i(u.singlePanel,plane.single?1:0)
     gl.uniform2f(u.plane,plane.map.width,plane.map.height)
     gl.uniform2f(u.origin,cam.x,cam.y)
     gl.uniform2f(u.rotation,cam.cos,cam.sin)
@@ -104,7 +116,7 @@ class ClassicRenderer {
   // vector paths only for the visible part of the repeating sheet.
   private paths(plane:Plane,cam:Camera,scale:number,w:number,h:number,inset:number) {
     const {map}=plane,{width:tw,height:th}=map
-    const dx=(cam.x+tw/2)%tw, dy=(cam.y+th/2)%th
+    const dx=plane.single?cam.x+tw/2:(cam.x+tw/2)%tw, dy=plane.single?cam.y+th/2:(cam.y+th/2)%th
     const rx=Math.abs(cam.cos), ry=Math.abs(cam.sin)
     const ex=(rx*w+ry*h/cam.squash)/(2*scale)+4
     const ey=(ry*w+rx*h/cam.squash)/(2*scale)+4
@@ -112,6 +124,7 @@ class ClassicRenderer {
     const path=new Path2D()
     for(let a=Math.floor((dx-ex)/tw);a<=Math.floor((dx+ex)/tw);a++)
       for(let b=Math.floor((dy-ey)/th);b<=Math.floor((dy+ey)/th);b++){
+        if(plane.single&&(a||b))continue
         const x=a*tw-dx, y=b*th-dy
         const left=Math.max(0,Math.floor((-ex-x)/size)*size)
         const top=Math.max(0,Math.floor((-ey-y)/size)*size)
@@ -177,9 +190,11 @@ export class Surface {
   draw(d: Design, width: number, height: number, seconds = 0, now = new Date(),top?:TopView,interaction?:Impulse) {
     if(this.lost || width<1 || height<1) return
     const ratio=top?aspect(d.ratio):width/height
-    const key = patternKey(d,now,seconds,ratio)+(this.engine instanceof ClassicRenderer?'/'+d.gap:'')
+    const t=top?0:seconds
+    const stamp=top?new Date(Math.floor(now.getTime()/60000)*60000):now
+    const key = Object.values(pose(d,stamp,t)).join(',')+'|'+patternKey(d,stamp,t,ratio)+(this.engine instanceof ClassicRenderer?'/'+d.gap:'')
     if(this.key!==key || !this.layer) {
-      this.layer=compose(d,now,seconds,ratio)
+      this.layer=compose(d,stamp,t,ratio)
       this.engine.update(this.layer)
       this.key=key
     }

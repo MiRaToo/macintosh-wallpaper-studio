@@ -1,6 +1,6 @@
 // Bundled independently for the offline wallpaper and screen saver.
 // Controls change only this playback session. The embedded artwork stays intact.
-import { preset, validDesign, type Design } from './art/design'
+import { cameraChange, preset, validDesign, type Design } from './art/design'
 import { PointerPulse, changeSpeed, nextSweep, stepSpeed } from './art/motion'
 import { Surface } from './art/surface'
 
@@ -24,7 +24,7 @@ const rate=document.getElementById('rate')!
 const pointer=document.querySelector<HTMLSelectElement>('#pointer')!
 const effect=document.querySelector<HTMLSelectElement>('#effect')!
 const fullscreen=document.getElementById('fullscreen')!
-const saver=document.body.hasAttribute('data-screensaver') || location.hash==='#screensaver'
+const saver=document.body.hasAttribute('data-screensaver') || location.hash==='#screensaver' || 'wallpaperRegisterAudioListener' in window || 'wallpaperPropertyListener' in window || 'livelyPropertyListener' in window
 let width=1,height=1,active=true,time=config.elapsed,frame=0,last=0
 
 function paint(){
@@ -104,6 +104,16 @@ function showFull(){
 }
 
 bar.hidden=saver
+const lens=document.querySelector<HTMLInputElement>('#lens')!
+const lensRate=document.querySelector<HTMLOutputElement>('#lens-rate')!
+lens.value=String(design.cameraSpeed??1)
+const showLens=()=>{lensRate.value=lens.valueAsNumber===0?'固定':lens.value+'×'}
+showLens()
+lens.addEventListener('input',()=>{
+  design={...design,...cameraChange(design,time,lens.valueAsNumber)}
+  showLens()
+  wake()
+})
 pointer.value=design.pointer??'ripple'
 effect.value=design.effect??'dissolve'
 fullscreen.hidden=!document.fullscreenEnabled

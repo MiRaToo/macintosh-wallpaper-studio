@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>导出测试</title>
+<pre>开始</pre>
+<script type="module">
+import {exportWallpaper} from '../src/output.ts'
+import {preset} from '../src/art/design.ts'
+const out=document.querySelector('pre')
+try{
+  const job={design:{...preset(0),ids:['watch','dog','digital'],cameraSpeed:.45,actors:{dog:2},ease:80,shot:27},name:'测试·屏保',elapsed:0,now:Date.now(),longSide:1280,duration:5}
+  const exp=kind=>exportWallpaper({...job,kind},new AbortController().signal,()=>{})
+  const mac=await exp('mac')
+  if(!(await mac.blob.text()).includes('仍要打开'))throw Error('Mac guide')
+  out.innerText+='\nMac guide OK'
+  const {blob,name}=await exp('windows')
+  const view=new DataView(await blob.arrayBuffer())
+  const files={}
+  let i=0
+  while(view.getUint32(i,true)===0x04034b50){
+    const size=view.getUint32(i+18,true),len=view.getUint16(i+26,true),end=i+30+len
+    files[await blob.slice(i+30,end).text()]=blob.slice(end,end+size)
+    i=end+size
+  }
+  const info=JSON.parse(await files['LivelyInfo.json'].text())
+  if(info.Title!==job.name||info.Type!==1)throw Error('metadata')
+  const img=await createImageBitmap(files[info.Thumbnail])
+  if(img.width!==480||img.height!==270)throw Error('thumbnail')
+  const c=document.createElement('canvas')
+  c.width=480;c.height=270
+  const ctx=c.getContext('2d')
+  ctx.drawImage(img,0,0)
+  if(new Set(ctx.getImageData(0,0,480,270).data).size<50)throw Error('blank thumbnail')
+  document.body.appendChild(c)
+  const html=await files[info.FileName].text()
+  if(!html.includes('"cameraSpeed":0.45')||!html.includes('"dog":2')||!html.includes('"ease":80'))throw Error('settings')
+  const frame=document.createElement('iframe')
+  frame.width=480;frame.height=270;frame.srcdoc=html
+  frame.onload=()=>{const doc=frame.contentDocument
+    out.innerText+='\n'+(doc.getElementById('controls').hidden&&doc.querySelector('canvas').width>=480?'Windows player OK':'player error')
+  }
+  document.body.append(frame)
+  out.innerText+='\n'+name+' OK '+JSON.stringify(Object.keys(files))
+}catch(e){out.innerText+='\n'+e.stack}
+</script>

@@ -1,13 +1,14 @@
 import player from 'virtual:player'
 import saver from 'virtual:saver'
-import { macPackage } from './art/macPackage'
+import { livelyPackage, macPackage } from './art/macPackage'
 import { artworkName } from './art/artworkName'
 import { standaloneDocument } from './art/document'
-import { dimensions, period, type Design } from './art/design'
+import { dimensions, cameraLoop, cameraProgress, shotLength, type Design } from './art/design'
+import { movieCamera } from './art/camera'
 import { Surface } from './art/surface'
 
 export const macAvailable=!!saver
-export type Kind = 'png'|'jpg'|'html'|'video'|'mac'
+export type Kind = 'png'|'jpg'|'html'|'video'|'mac'|'windows'
 export type OutputFile = { blob:Blob; name:string }
 export type ExportJob = {
   design:Design; elapsed:number; now:number; longSide:number; kind:Kind; duration:number; name?:string
@@ -39,6 +40,13 @@ export async function exportWallpaper(job:ExportJob, signal:AbortSignal, progres
   }
   const surface=createSurface()
   try {
+    if(job.kind==='windows'){
+      drawForExport(surface,job.design,480,270,job.elapsed,new Date(job.now))
+      const thumbnail=Uint8Array.from(atob(surface.canvas.toDataURL('image/jpeg',.9).split(',')[1]),c=>c.charCodeAt(0))
+      const title=name||'Macintosh'
+      const zip=livelyPackage(playerDocument(job.design,job.elapsed,title),title,thumbnail)
+      return {blob:new Blob([zip],{type:'application/zip'}),name:title+'.zip'}
+    }
     return await renderFile(surface,job,signal,progress)
   } finally {
     // Release the large export framebuffer as soon as it is safe to do so.
@@ -76,6 +84,10 @@ async function renderFile(surface:Surface,job:ExportJob,signal:AbortSignal,progr
     target:new BufferTarget(),
   })
   const stream = new CanvasSource(surface.canvas,{codec,bitrate,keyFrameInterval:2})
+  // Fit sprite repeats to one camera orbit only in encoded loops.
+  const loop=cameraLoop(design)
+  const movie={...design,shot:shotLength(design)/(design.cameraSpeed||1),
+    cameraSpeed:design.cameraSpeed===0?0:1,cameraOffset:cameraProgress(design,elapsed),...movieCamera(design,elapsed)}
   const count=Math.max(1,Math.round(duration*fps))
   output.addVideoTrack(stream,{frameRate:fps,maximumPacketCount:count+2})
   try {
@@ -84,7 +96,7 @@ async function renderFile(surface:Surface,job:ExportJob,signal:AbortSignal,progr
     // Freeze the clock on video exports so its minute hand also loops cleanly.
     for(let i=0;i<count;i++) {
       signal.throwIfAborted()
-      drawForExport(surface,design,width,height,elapsed+i/count*period(design),instant)
+      drawForExport(surface,movie,width,height,i/count*loop,instant)
       await stream.add(i/fps,1/fps)
       if(i%5===0) {
         progress((i+1)/count)

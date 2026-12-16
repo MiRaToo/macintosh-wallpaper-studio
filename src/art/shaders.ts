@@ -10,6 +10,7 @@ export const FRAGMENT = `
 precision highp float;
 uniform vec2 viewport;
 uniform vec2 plane;
+uniform bool singlePanel;
 uniform vec2 origin;
 uniform vec2 rotation;
 uniform vec3 ink;
@@ -22,6 +23,7 @@ uniform vec4 pointerField;
 uniform sampler2D pattern;
 
 vec4 sampleMap(vec2 p) {
+  if(singlePanel && (any(lessThan(p,vec2(0.)))||any(greaterThanEqual(p,plane))))return vec4(0.);
   return texture2D(pattern, fract(p/plane));
 }
 

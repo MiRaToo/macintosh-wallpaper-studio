@@ -65,7 +65,12 @@ select{appearance:none;-webkit-appearance:none;padding:0 23px 0 32px;min-width:1
 option{color:#17171e;background:white}
 .choices svg{position:absolute;top:11px;left:8px}
 .choices label:after{content:"";position:absolute;width:5px;height:5px;right:10px;top:15px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.5px 1.5px 0;pointer-events:none}
-@media(max-width:595px){
+#lens{width:88px;height:34px;accent-color:white}
+.camera-rate{font-size:12px;gap:4px;padding:0 8px;font-variant-numeric:tabular-nums}
+.camera-rate output{min-width:38px}
+@media(max-width:790px){
+  .camera-rate{order:2;flex-basis:100%;justify-content:center}
+  #lens{flex:1}
   #controls{width:min(320px,calc(100vw - 16px));flex-wrap:wrap;padding:6px 8px;gap:3px}
   .rate{flex:1;min-width:0}.rate input#speed{width:0;flex:1;min-width:0}
   .choices{order:1;justify-content:space-evenly;flex-basis:100%;padding:2px 0 0;border:none;border-top:1px solid #ffffff38}
@@ -84,6 +89,7 @@ option{color:#17171e;background:white}
     <input id="speed" type="range" min="0.25" max="4" step="0.25" aria-label="播放速度" title="播放速度（[ 减速，] 加速）" aria-keyshortcuts="[ ]">
     <button id="rate" aria-label="恢复 1 倍速" title="恢复 1 倍速（0）" aria-keyshortcuts="0"></button>
   </div>
+  <label class="rate camera-rate">镜头<input id="lens" type="range" min="0" max="4" step="0.05" aria-label="镜头速度" title="镜头速度，设为 0 固定镜头"><output id="lens-rate" for="lens"></output></label>
   <div class="choices">
     <label>
       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 2L17 9L11 11L9 17Z"/></svg>

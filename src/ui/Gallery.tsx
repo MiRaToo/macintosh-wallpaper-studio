@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, ChevronLeft, ChevronRight, CirclePlus } from 'lucide-react'
-import { elementOptions, PRESETS, preset } from '../art/design'
+import { START, EMPTY, elementOptions, PRESETS, preset } from '../art/design'
 import { Still } from './parts'
 
-const scenes=PRESETS.map((p,index)=>{
+const scenes=[START,EMPTY,...PRESETS.map((_,i)=>i).filter(i=>i!==START&&i!==EMPTY)].map(index=>{
+  const p=PRESETS[index]
   const design=preset(index)
   return {index,design,name:p.name,options:elementOptions(design.layout,design.ids.length)}
 })

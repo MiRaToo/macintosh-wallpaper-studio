@@ -1,35 +1,120 @@
-import { Check, RotateCw } from 'lucide-react'
-import { MOVES, period, type Design, type Move } from '../art/design'
+import { useEffect, useState } from 'react'
+import { localTime } from '../art/clock'
+import { available, localWatch } from '../art/actors'
+import { activeIds, actors, cameraLoop, easing, flowing, MOVES, progressAt, shotLength, type Actor, type Design, type Move } from '../art/design'
+import { ChevronDown, Focus, MoveHorizontal, Orbit, Route, RotateCw, ZoomIn } from 'lucide-react'
 import { EFFECTS, POINTERS } from '../art/motion'
 import { Range, Toggle } from './parts'
+import { Direction } from './Direction'
 
 export type MotionChange=(patch:Partial<Design>,preview?:boolean)=>void
 type Settings={design:Design;change:MotionChange}
-export function SpeedControl({design,change,compact=false}:Settings & {compact?:boolean}){
-  return <Range min={.25} max={4} step={.25} value={design.speed} label={compact?'播放倍速':'播放速度'}
-    unit="×" change={speed=>change({speed})}
-    action={<button className="speed-reset" title="恢复原速 (0)" onClick={()=>change({speed:1})}>原速</button>}/>
+
+function LocalClock(){
+  const [now,set]=useState(()=>new Date())
+  useEffect(()=>{
+    const timer=window.setInterval(()=>set(new Date()),1000)
+    return ()=>clearInterval(timer)
+  },[])
+  return <div className="live-time row"><span>本机时间</span><time>{localTime(now)+':'+String(now.getSeconds()).padStart(2,'0')}</time></div>
 }
 
-export function MotionControls({design:d,change}:Settings){
-  const effect=d.effect??'dissolve',pointer=d.pointer??'ripple'
-  return <div className="popup-body motion-panel">
-    <div className="row"><h3>屏保动效</h3><small>每圈 {Number(period(d).toFixed(1))} 秒</small></div>
-    <SpeedControl design={d} change={change} compact/>
-    <div className="soft-line"/>
-    <div className="motion-group">
-      <h4>镜头运动</h4>
-      <div className="motion-cameras" role="group" aria-label="镜头运动">
-        {(Object.keys(MOVES) as Move[]).map(value=>
-          <button key={value} aria-pressed={d.move===value} onClick={()=>change({move:value})}>
-            {MOVES[value]}{d.move===value&&<Check size={14}/>}
-          </button>)}
+const names={pointer:'指针移动与点击',watch:'手表转动',clock:'时钟秒针',dog:'小狗摇尾',mac:'笑脸眨眼',caret:'文本光标闪烁'}
+export function Elements({design:d,change,only}:Settings & {only?:string}){
+  const visible=actors.filter(id=>only?only===id:available(d,id))
+  const digital=only?only==='digital':activeIds(d).includes('digital')
+  const local=localWatch(d)
+  const set=(id:Actor,n:number)=>change({actors:{...d.actors,[id]:n}})
+  const rates=visible.filter(id=>id!=='clock'&&(id!=='watch'||!local))
+  if(!visible.length&&!digital)return null
+  return <>
+    {!only&&<div className="row"><h4>图案动作</h4><button className="small-link" onClick={()=>change({actors:{},watchMode:'local'})}>恢复默认</button></div>}
+    {(digital||visible.includes('clock')||visible.includes('watch'))&&<LocalClock/>}
+    {digital&&<small>数字时间始终跟随本机，按 24 小时制显示。</small>}
+    {visible.includes('watch')&&<div className="motion-group">
+      <h4>手表模式</h4>
+      <div className="binary equal" role="group" aria-label="手表模式">
+        <button aria-pressed={local} onClick={()=>change({watchMode:'local'})}>本机时间</button>
+        <button aria-pressed={!local} onClick={()=>change({watchMode:'spin'})}>循环转动</button>
+      </div>
+    </div>}
+    {visible.includes('clock')&&<div className="row">时钟秒针<Toggle label="时钟秒针" value={d.actors?.clock!==0} onChange={on=>set('clock',Number(on))}/></div>}
+    {rates.map(id=><Range key={id} label={names[id]} min={0} max={4} step={.25} unit="×" value={d.actors?.[id]??1} change={n=>set(id,n)}/>)}
+    {!!rates.length&&<small>设为 0× 可暂停该动作。</small>}
+  </>
+}
+
+function Pace({design:d,change}:Settings){
+  const ease=easing(d)
+  const points=Array.from({length:81},(_,i)=>[i*3,70-progressAt(i/80,ease)*64].join(',')).join(' ')
+  return <details className="pace">
+    <summary>时长与速度曲线<ChevronDown size={15}/></summary>
+    <div className="pace-body">
+      <Range label={d.move==='tour'?'每幕时长':flowing(d)?'每段时长':'单圈时长'} min={10} max={90} value={shotLength(d)} unit=" 秒" change={shot=>change({shot})}/>
+      <small>时长按镜头与全局均为 1× 计算。</small>
+      <svg viewBox="-5 0 250 76" className="pace-plot" aria-label="时间与镜头进度">
+        <path d="M0 6H240V70H0Z M60 6V70M120 6V70M180 6V70M0 38H240" stroke="#e1e1e7" fill="none"/>
+        <path d="M0 70L240 6" stroke="#aaaab6" strokeDasharray="3 4"/>
+        <polyline points={points} stroke="currentColor" fill="none" strokeWidth="2.5"/>
+        <circle cx="0" cy="70" r="3"/><circle cx="240" cy="6" r="3"/>
+      </svg>
+      <Range label="缓入缓出" min={0} max={100} unit="%" value={ease} change={ease=>change({ease})}/>
+      <small>数值越高，镜头在每段开头和结尾越慢。</small>
+      <div className="motion-cameras">
+        <button onClick={()=>change({move:'slide',shot:27,speed:1,cameraSpeed:1,slideAngle:d.slideAngle??180,ease:0})}>经典平移 · 27 秒</button>
+        <button disabled={!d.ids.length} onClick={()=>change({move:'tour',shot:20,speed:1,cameraSpeed:1,ease:93})}>巡游 · 每幕 20 秒</button>
       </div>
     </div>
+  </details>
+}
+const symbols={wander:Orbit,slide:MoveHorizontal,zoom:ZoomIn,tour:Route}
+export function Lens({design:d,change}:Settings){
+  const speed=d.cameraSpeed??1
+  function pick(move:Move){
+    change({move,...(!speed?{cameraSpeed:1}:{}),...(move===d.move?{}:{shot:undefined,ease:undefined}),
+      ...(move==='slide'?{slideAngle:d.slideAngle??180}:{})})
+  }
+  return <>
+    <div className="motion-group">
+      <div className="row"><h3>镜头运动</h3><small>{!speed?'已固定':(flowing(d)?'每段 ':'每圈 ')+Number(cameraLoop(d).toFixed(1))+' 秒'}</small></div>
+      <div className="motion-cameras camera-choices" role="group" aria-label="镜头运动">
+        <button className="fix-camera" aria-pressed={!speed} onClick={()=>change({cameraSpeed:0})}><Focus size={16}/>固定镜头</button>
+        {(Object.keys(MOVES) as Move[]).map(move=>{
+          const Symbol=symbols[move]
+          return <button key={move} disabled={!d.ids.length&&move==='tour'} aria-pressed={d.move===move&&speed>0}
+            onClick={()=>pick(move)}><Symbol size={16}/>{MOVES[move]}</button>
+        })}
+      </div>
+    </div>
+    {d.move==='slide'&&speed>0&&<div className="motion-group direction-group">
+      <Direction value={d.slideAngle??180} change={slideAngle=>change({slideAngle})}/>
+      {d.layout==='plain'?<small>自由画布沿箭头方向往返，图案始终留在画面附近。</small>:
+        <div className="binary equal" role="group" aria-label="平移方式">
+          <button aria-pressed={!d.slideReturn} onClick={()=>{if(d.slideReturn||d.slideAngle===undefined)change({slideReturn:false})}}>单向连续</button>
+          <button aria-pressed={!!d.slideReturn} onClick={()=>{if(!d.slideReturn)change({slideReturn:true})}}>往返</button>
+        </div>}
+    </div>}
+    <div className="motion-group">
+      <Range label="镜头速度" min={0} max={4} step={.05} unit="×" value={speed} change={cameraSpeed=>change({cameraSpeed})}
+        action={<button className="speed-reset" onClick={()=>change({cameraSpeed:1})}>原速</button>}/>
+      <small>{!speed?'镜头已固定，图案动作独立播放。':'只改变取景移动速度，不影响图案动作。'}</small>
+    </div>
+    {speed>0&&<Pace design={d} change={change}/>}
+  </>
+}
+
+export function Playback({design:d,change}:Settings){
+  const effect=d.effect??'dissolve',pointer=d.pointer??'ripple'
+  return <>
+    <div className="motion-group">
+      <Range min={.25} max={4} step={.25} value={d.speed} label="全局播放倍速" unit="×" change={speed=>change({speed})}
+        action={<button className="speed-reset" title="恢复原速 (0)" onClick={()=>change({speed:1})}>原速</button>}/>
+      <small>同时调整镜头、动作和特效，本机时钟保持实时。</small>
+    </div>
+    <div className="soft-line"/>
     <div className="motion-group">
       <div className="row"><h4>画面特效</h4>
-        <button disabled={effect==='off'} className="small-link" onClick={()=>change({},true)}
-          title="跳到当前片段的特效开始处并播放"><RotateCw size={13}/>试播</button>
+        <button disabled={effect==='off'} className="small-link" onClick={()=>change({},true)}><RotateCw size={13}/>试播</button>
       </div>
       <div className="binary" role="group" aria-label="画面特效">
         {(Object.keys(EFFECTS) as (keyof typeof EFFECTS)[]).map(f=><button key={f} aria-pressed={effect===f}
@@ -42,8 +127,22 @@ export function MotionControls({design:d,change}:Settings){
         {(Object.keys(POINTERS) as (keyof typeof POINTERS)[]).map(p=><button key={p} aria-pressed={pointer===p}
           onClick={()=>change({pointer:p})}>{POINTERS[p]}</button>)}
       </div>
-      <small>播放时移动指针，或在全屏时轻触画面。</small>
     </div>
-    <div className="row"><span>光谱循环</span><Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>change({spectrum})}/></div>
+    <div className="row"><h4>光谱循环</h4><Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>change({spectrum})}/></div>
+    {(actors.some(id=>available(d,id))||activeIds(d).includes('digital'))&&<>
+      <div className="soft-line"/>
+      <Elements design={d} change={change}/>
+    </>}
+  </>
+}
+
+export function MotionControls(props:Settings){
+  const [lens,select]=useState(false)
+  return <div className="popup-body motion-panel">
+    <div className="binary equal motion-tabs" role="group" aria-label="动效设置">
+      <button aria-pressed={!lens} onClick={()=>select(false)}>播放</button>
+      <button aria-pressed={lens} onClick={()=>select(true)}>镜头</button>
+    </div>
+    {lens?<Lens {...props}/>:<Playback {...props}/>}
   </div>
 }

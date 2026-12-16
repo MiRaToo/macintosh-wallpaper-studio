@@ -4,15 +4,20 @@ import { artworkName } from './artworkName'
 // Apple's ditto ZIP entries, file permissions and signature byte-for-byte.
 const instructions=(file:string)=>`Macintosh Studio · Mac 屏保
 
-首次使用
-1. 双击 Macintosh-Studio.saver，按系统提示安装。
+安装或更新至 1.4
+插件使用本地签名，未经 Apple 公证。若不确定来源，可直接用浏览器播放同包的 HTML。
+1. 解压后双击 Macintosh-Studio.saver，按提示安装或替换旧版。
+   若仅提示 Apple 无法验证，关闭提示。仅在确认来源可信后，于一小时内打开
+   「系统设置 → 隐私与安全性」，拉到「安全性」，核对文件名后点「仍要打开」并验证身份。
+   若预览时才出现验证提示，请在那时执行此步骤。若提示含恶意软件或文件已损坏，请停止安装。
+   说明 https://support.apple.com/zh-cn/102445
 2. 打开「系统设置 → 墙纸 → 屏幕保护程序」，在「其他」中选择 Macintosh Studio。
 3. 打开屏保选项，点「选择动态网页…」，选择本文件夹的 ${file}，确认保存。
 
 管理多份作品
 从工坊导出「动态网页」时可填写作品名称。在屏保选项中可一次选择多个网页，
 用「当前作品」切换并保存。名称相同时不同作品会自动编号。「移除」会从列表中
-移除所选作品，保留原文件。已安装旧版插件的用户需先更新到本包中的 1.1 版。
+移除所选作品，保留原文件。已安装旧版插件的用户需先更新到本包中的 1.4 版。
 系统屏保会自动播放，并在你移动鼠标或按键时退出。想体验鼠标互动，直接在浏览器打开
 ${file}，双击或按 F 全屏，空格暂停，按 [ 和 ] 调速，按 0 恢复原速。
 
@@ -31,15 +36,29 @@ function crc32(data:Uint8Array){
 
 // The input is our own fixed-size ZIP32 bundle, not a user-selected archive.
 export function macPackage(base:Uint8Array,html:string,name?:string){
+  const file=(artworkName(name)||'Macintosh-Live')+'.html'
+  return appendFiles(base,[[file,html],['使用说明.txt',instructions(file)]])
+}
+
+export function livelyPackage(html:string,name:string,thumbnail:Uint8Array){
+  const base=new Uint8Array(22)
+  base.set([80,75,5,6])
+  const info={AppVersion:'2.0.0.0',Title:artworkName(name)||'Macintosh',Thumbnail:'thumbnail.jpg',Preview:null,
+    Desc:'Macintosh Studio · 动态像素壁纸',Author:'Macintosh Studio',License:null,Contact:null,
+    Type:1,FileName:'index.html',Arguments:'',IsAbsolutePath:false}
+  return appendFiles(base,[['LivelyInfo.json',JSON.stringify(info,null,2)],['thumbnail.jpg',thumbnail],
+    ['index.html',html.replace('<body>','<body data-screensaver>')]])
+}
+
+function appendFiles(base:Uint8Array,contentList:[string,string|Uint8Array][]){
   const original=new DataView(base.buffer,base.byteOffset,base.byteLength)
   const end=base.length-22
   if(end<0||original.getUint32(end,true)!==0x06054b50)throw Error('本版工坊不包含 Mac 屏保，请选择动态网页。')
   const offset=original.getUint32(end+16,true)
   const count=original.getUint16(end+10,true)
   const encoder=new TextEncoder()
-  const file=(artworkName(name)||'Macintosh-Live')+'.html'
-  const files=[[file,html],['使用说明.txt',instructions(file)]].map(([name,content])=>({
-    name:encoder.encode(name),data:encoder.encode(content),
+  const files=contentList.map(([name,content])=>({
+    name:encoder.encode(name),data:typeof content==='string'?encoder.encode(content):content,
   }))
   const out=new Uint8Array(base.length+files.reduce((n,f)=>n+76+2*f.name.length+f.data.length,0))
   const view=new DataView(out.buffer)

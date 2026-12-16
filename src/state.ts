@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { preset, usedDesign, validDesign, type Design } from './art/design'
+import { START, preset, usedDesign, validDesign, type Design } from './art/design'
 import type { Artwork } from './art/document'
 import { artworkName } from './art/artworkName'
 
@@ -28,7 +28,7 @@ export function getFavorites() {
 type Draft = {design:Design; name?:string}
 function first():Draft {
   const stored=read<(Design & {draftName?:string})|null>(DRAFT_KEY,null)
-  if(!validDesign(stored))return {design:preset(0)}
+  if(!validDesign(stored)||JSON.stringify(stored)===JSON.stringify(preset(0)))return {design:preset(START)}
   const {draftName,...design}=stored
   return {design,name:artworkName(draftName)||undefined}
 }

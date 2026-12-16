@@ -1,7 +1,9 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Toaster, toast } from 'sonner'
-import { activeIds, type Design, PRESETS, preset, randomDesign, usedDesign } from './art/design'
+import { activeIds, aspect, cameraChange, period, type Design, PRESETS, preset, randomDesign, usedDesign } from './art/design'
+import { camera, switchPath, turnSlide } from './art/camera'
+import { compose } from './art/compose'
 import { changeSpeed, nextSweep } from './art/motion'
 import type { Artwork } from './art/document'
 import { getFavorites, storeFavorites, uniqueId, useDesign, type Saved } from './state'
@@ -23,6 +25,7 @@ function App(){
   const [topView,setTopView] = useState(false)
   const [items,setItems]=useState(getFavorites)
   const [sheet,open]=useState<Sheet>(null)
+  const [dynamicGroup,setDynamicGroup]=useState<boolean>()
   const [target,select]=useState<string>()
   const [freeze,stamp]=useState(0)
   const savedKeys=useMemo(()=>new Map(items.map(i=>[JSON.stringify(i.design),i])),[items])
@@ -40,8 +43,10 @@ function App(){
     replace(next,title)
   }
   function applyPreset(n:number,reset=false) {
-    const {effect,pointer,speed}=design
-    change({...preset(n,design.ratio),custom:design.custom,...(reset?{}:{effect,pointer,speed})})
+    const {effect,pointer,speed,actors,ease,shot,cameraSpeed,watchMode,slideAngle,slideReturn}=design
+    const base=preset(n,design.ratio)
+    const preserve=!reset && base.layout!=='plain' && design.layout!=='plain'
+    change({...base,custom:design.custom,...(preserve?{effect,pointer,speed,actors,ease,shot,cameraSpeed,watchMode,slideAngle:slideAngle??base.slideAngle,slideReturn}:{})})
   }
   function loadArtwork({design:next,elapsed:time,name:title}:Artwork) {
     const unused=design.custom.filter(c=>!next.custom.some(item=>item.id===c.id))
@@ -51,6 +56,17 @@ function App(){
     close()
   }
   function motion(patch:Partial<Design>,preview=false) {
+    if(!design.ids.length&&patch.move==='tour')return
+    if(patch.move && patch.move!==design.move)patch={...patch,cameraOffset:0}
+    else if(patch.cameraSpeed!==undefined)patch={...patch,...cameraChange(design,elapsed.current,patch.cameraSpeed)}
+    if(design.move==='slide' && design.layout!=='plain' &&
+      (patch.slideReturn!==undefined || (patch.slideAngle!==undefined && design.slideAngle===undefined && !patch.move))){
+      const t=elapsed.current
+      const frame=camera(design,compose(design,new Date(),t),t,aspect(design.ratio))
+      patch={...switchPath(design,t,patch.slideReturn??false,frame,patch.slideAngle),...patch}
+    }else if(patch.slideAngle!==undefined&&!patch.move){
+      patch={...turnSlide(design,elapsed.current,patch.slideAngle),...patch}
+    }
     const next={...design,...patch}
     if(patch.move && patch.move!==design.move){
       elapsed.current=0
@@ -60,13 +76,18 @@ function App(){
       elapsed.current=nextSweep(next,elapsed.current)
       setTopView(false)
       play(true)
+    } else if('shot' in patch){
+      elapsed.current*=period(next)/period(design)
     } else if(patch.speed!==undefined){
       elapsed.current=changeSpeed(design,elapsed.current,patch.speed)
     } else if(patch.pointer && patch.pointer!=='off'){
       setTopView(false)
       play(true)
     }
-    edit(patch,patch.speed?'speed':undefined)
+    if(patch.slideAngle!==undefined || patch.slideReturn!==undefined || patch.actors || patch.watchMode || patch.cameraSpeed!==undefined || patch.ease!==undefined || patch.shot!==undefined){setTopView(false);play(true)}
+    const group=patch.move||patch.slideReturn!==undefined?undefined:
+      (['slideAngle','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
+    edit(patch,group)
   }
   const saveItems=(next:Saved[])=>{
     setItems(next)
@@ -115,18 +136,24 @@ function App(){
       <div className="viewer">
         <Preview design={design} edit={edit} motion={motion} elapsed={elapsed} active={!sheet} playing={playing} toggle={toggle} like={like} liked={!!current}
           topView={topView} setTopView={setTopView}
-          editIcon={id=>{select(id);open('library')}}/>
+          editIcon={id=>{setDynamicGroup(undefined);select(id);open('library')}}/>
         <Gallery selected={PRESETS[design.preset]?.layout===design.layout?design.preset:-1} count={activeIds(design).length} select={applyPreset}/>
       </div>
       <Editor design={design} edit={(patch,group)=>{
-        if(patch.layout)elapsed.current=0
+        if(patch.layout){
+          elapsed.current=0
+          if(!design.ids.length&&patch.layout!=='plain')patch={...patch,ids:['mac']}
+        }
         edit(patch,group)
       }} reset={()=>applyPreset(Math.max(0,design.preset),true)}
         randomize={()=>change(randomDesign(design))} motion={motion}
-        palette={()=>open('palette')} library={id=>{select(id);open('library')}}/>
+        palette={()=>open('palette')} library={(id,dynamic)=>{setDynamicGroup(dynamic);select(id);open('library')}}/>
     </main>
     {sheet==='palette'&&<Palette design={design} elapsed={elapsed.current} edit={edit} close={close}/>}
-    {sheet==='library'&&<Library design={design} id={target} edit={patch=>{
+    {sheet==='library'&&<Library dynamic={dynamicGroup} design={design} id={target} edit={patch=>{
+      if(patch.ids?.length===0 && design.layout==='plain'){
+        patch={...patch,move:'wander',cameraOffset:0,x:0,y:0}
+      }
       if (patch.x===0 && patch.y===0){
         elapsed.current=0
         edit({...patch,x:0,y:0})

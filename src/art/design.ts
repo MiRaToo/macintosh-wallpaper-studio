@@ -36,7 +36,7 @@ export const dimensions = (ratio: Ratio, longSide: number) => {
 }
 
 export const LAYOUTS = {
-  scatter: '错落排列', grid: '整齐平铺', focus: '特写', hello: '欢迎窗口',
+  plain: '自由画布', scatter: '错落排列', grid: '整齐平铺', focus: '特写', hello: '欢迎窗口',
   time: '时钟', paint: '画板', control: '控制面板', write:'文稿', desktop:'桌面', patterns:'纹样',
 }
 export type Layout = keyof typeof LAYOUTS
@@ -44,7 +44,7 @@ export type Layout = keyof typeof LAYOUTS
 // Position names follow the renderer's item indices, not the order in which
 // the buttons happen to be arranged. An empty list means a repeating wall.
 export const POSITIONS: Record<Layout, readonly string[]> = {
-  scatter: [], grid: [],
+  plain: [], scatter: [], grid: [],
   focus: ['主图','左上','右下','左下','右上','左侧','右侧'],
   hello: ['主图','右下角'],
   time: ['左上角','右下角'],
@@ -64,15 +64,25 @@ export function elementOptions(layout:Layout, count:number) {
   const free=!positions.length
   const remaining=Math.max(0,limit-count)
   const canAdd=remaining>0
-  const canRemove=count>1 && (free || layout==='focus' || layout==='write')
+  const canRemove=count>(layout==='plain'?0:1) && (free || layout==='focus' || layout==='write')
   const label=free?'自由增删':canAdd?'可加 '+remaining+' 个':canRemove?'已满，可移除':'仅替换'
   return {limit,free,remaining,canAdd,canRemove,label,positions,field:TEXT_FIELDS[layout]}
 }
 
-export const MOVES = { wander: '轻柔漫游', slide: '横向滑动', zoom: '缓慢推拉', tour:'屏保巡游' }
+export const MOVES = { wander: '轻柔漫游', slide: '自由平移', zoom: '缓慢推拉', tour:'屏保巡游' }
 export type Move = keyof typeof MOVES
 
+export const actors = ['pointer','watch','clock','dog','mac','caret'] as const
+export type Actor = typeof actors[number]
 export type Design = {
+  slideAngle?:number
+  slideReturn?:boolean
+  cameraSpeed?:number
+  cameraOffset?:number
+  watchMode?:'local'|'spin'
+  actors?:Partial<Record<Actor,number>>
+  ease?:number
+  shot?:number
   preset: number
   layout: Layout
   palette: Palette
@@ -121,12 +131,18 @@ export const PRESETS: Preset[] = [
   { name:'像素文稿', color:4, ids:'pen pointer', layout:'write', angle:16, text:'Hello, world!' },
   { name:'初代桌面', color:1, ids:'mac disk folder file trash', layout:'desktop', angle:-16, text:'Macintosh' },
   { name:'几何纹样', color:8, ids:'heart star note flower', layout:'patterns', angle:-16, move:'slide' },
+  { name:'居中笑脸', color:0, ids:'mac', layout:'plain', angle:0 },
+  { name:'空白画布', color:0, ids:'', layout:'plain', angle:0 },
 ]
+export const START=PRESETS.findIndex(p=>p.layout==='plain'&&p.ids==='mac')
+export const EMPTY=PRESETS.findIndex(p=>p.layout==='plain'&&!p.ids)
 
 export function preset(index: number, ratio: Ratio = '16:9'): Design {
   const p = PRESETS[index]
   return {
-    preset:index, layout:p.layout, palette:PALETTES[p.color], ids:p.ids.split(' '), custom:[],
+    preset:index, layout:p.layout, palette:PALETTES[p.color], ids:p.ids?p.ids.split(' '):[], custom:[],
+    ...(p.move==='slide'?{slideAngle:180}:{}),
+    ...(p.layout==='plain'?{cameraSpeed:0,effect:'off' as const}:{}),
     text:p.text ?? 'Hello, Macintosh!', ratio, size:p.size ?? 100, density:p.density ?? 60, angle:p.angle,
     strength:80, gap:7, relief:65, seed:p.seed ?? 0, move:p.move ?? 'wander',
     speed:1, spectrum:false, x:0, y:0, offsets:{},slots:{},
@@ -210,13 +226,26 @@ export function randomDesign(previous: Design): Design {
   const layout=pick(choices.filter(key=>elementOptions(key,0).limit>=custom.length))
   return {
     ...previous, ids:ids.slice(0,elementOptions(layout,0).limit), positionCount:undefined, palette, spectrum:false,
-    layout,
+    layout,...(previous.layout==='plain'?{cameraSpeed:1,cameraOffset:0}:{}),
     size:between(87,120), density:between(44,78), angle:pick([-1,1]) * between(7,24),
     seed:between(1,10000000), x:0, y:0, preset:-1, offsets:{},slots:{},
   }
 }
 
-export const period = (d: Design) => (d.move === 'tour' ? 120 : d.move === 'slide' ? 90 : 32) / d.speed
+export const shotLength=(d:Design)=>d.shot??(d.move==='tour'?20:d.move==='slide'?90:32)
+export const period = (d: Design) => shotLength(d)*(d.move==='tour'?6:1)/d.speed
+export const cameraLoop=(d:Design)=>period(d)/(d.cameraSpeed||1)
+export const wrap=(n:number)=>n-Math.floor(n)
+export const cameraPosition=(d:Design,seconds:number)=>(d.cameraOffset??0)+seconds/period(d)*(d.cameraSpeed??1)
+export const cameraProgress=(d:Design,seconds:number)=>wrap(cameraPosition(d,seconds))
+export const flowing=(d:Design)=>d.move==='slide' && d.layout!=='plain' && !d.slideReturn && d.slideAngle!==undefined
+export function cameraChange(d:Design,seconds:number,cameraSpeed:number){
+  const shift=cameraPosition(d,seconds)-seconds/period(d)*cameraSpeed
+  const cameraOffset=flowing(d)?shift:wrap(shift)
+  return {cameraSpeed,cameraOffset}
+}
+export const easing=(d:Design)=>d.ease??(d.move==='tour'?93:0)
+export const progressAt=(p:number,ease:number)=>p-ease/100*Math.sin(p*2*Math.PI)/(2*Math.PI)
 export const hasText = (d:Design) => d.move==='tour' || !!TEXT_FIELDS[d.layout]
 export function tourLayouts(first: Layout) {
   const sequence:Layout[]=['hello','scatter','paint','time','desktop','patterns','write']
@@ -242,6 +271,14 @@ export function validDesign(value: unknown): value is Design {
   if (!value || typeof value !== 'object') return false
   const d = value as Design
   const between=(n:number,min:number,max:number)=>Number.isFinite(n)&&n>=min&&n<=max
+  if((d.cameraSpeed!==undefined&&!between(d.cameraSpeed,0,4)) ||
+    (d.slideAngle!==undefined&&!between(d.slideAngle,0,360)) ||
+    (d.slideReturn!==undefined&&typeof d.slideReturn!=='boolean') ||
+    (d.cameraOffset!==undefined&&!between(d.cameraOffset,-1e10,1e10)) ||
+    (d.watchMode!==undefined && d.watchMode!=='local' && d.watchMode!=='spin'))return false
+  if(d.actors!==undefined && (!d.actors || typeof d.actors!=='object' || Array.isArray(d.actors) ||
+    !Object.entries(d.actors).every(([key,n])=>actors.includes(key as Actor) && between(n,0,4) && (key!=='clock'||n===0||n===1))))return false
+  if((d.shot!==undefined && !between(d.shot,10,90)) || (d.ease!==undefined && !between(d.ease,0,100)))return false
   if(![d.x,d.y].every(n=>between(n,-1e7,1e7)) || !Number.isSafeInteger(d.seed) ||
     !Number.isInteger(d.preset) || !between(d.preset,-1,PRESETS.length-1) ||
     (d.effect!==undefined && !['off','dissolve','wave'].includes(d.effect)) ||
@@ -259,7 +296,7 @@ export function validDesign(value: unknown): value is Design {
     Array.isArray(v)&&v.length===2&&v.every(n=>Number.isInteger(n)&&between(n,-1e7,1e7))))return false
   if(typeof slots!=='object' || Array.isArray(slots) || !Object.values(slots).every(s=>s &&
     typeof s.template==='string' && [s.w,s.h].every(n=>Number.isInteger(n)&&between(n,1,32))))return false
-  if(!Array.isArray(d.custom) || !d.custom.every(validIcon) || !Array.isArray(d.ids) || !d.ids.length)return false
+  if(!Array.isArray(d.custom) || !d.custom.every(validIcon) || !Array.isArray(d.ids) || (!d.ids.length && (d.layout!=='plain'||d.move==='tour')))return false
   if(d.positionCount!==undefined && (!Number.isInteger(d.positionCount) ||
     !between(d.positionCount,1,Math.min(POSITIONS[d.layout].length,d.ids.length))))return false
   const own=new Set(d.custom.map(c=>c.id))

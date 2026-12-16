@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject, type CSSProperties } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Check, ChevronDown, Expand, Gauge, Grid2X2, Heart, Maximize, Minimize, Monitor, Pause, Play, Plus, Smartphone, Square } from 'lucide-react'
-import { activeIds, aspect, LAYOUTS, period, POSITIONS, RATIOS, tourLayouts, type Design, type Ratio } from '../art/design'
+import { activeIds, aspect, LAYOUTS, cameraLoop, cameraProgress, cameraPosition, flowing, wrap, POSITIONS, RATIOS, tourLayouts, type Design, type Ratio } from '../art/design'
 import { Surface } from '../art/surface'
 import { boardDimensions, frameCorners, homeView, pointOnPlane, zoomView, type Camera } from '../art/camera'
 import { type Edit } from '../state'
@@ -40,16 +40,19 @@ type Drag={camera:Camera; origin:[number,number]; x:number; y:number; id:number;
 
 function Timeline({design,elapsed,paint}:Pick<Props,'design'|'elapsed'>&{paint:()=>void}) {
   const [,refresh]=useState(0)
-  const loop=period(design)
-  const fraction=(elapsed.current/loop)%1
+  const loop=cameraLoop(design)
+  const still=design.cameraSpeed===0
+  const fraction=still?(elapsed.current/loop)%1:cameraProgress(design,elapsed.current)
   const position=Math.round(fraction*6000)
   const seconds=Math.round(fraction*loop)
   const label=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
-  const stops=design.move==='tour'?tourLayouts(design.layout):[]
+  const stops=!still&&design.move==='tour'?tourLayouts(design.layout):[]
   const stop=stops[Math.round(position/1000)%6]
   const caption=stop?LAYOUTS[stop]+' · '+label:label
   function seek(value:number){
-    elapsed.current=Math.min(value/6000,.999999)*loop
+    const target=Math.min(value/6000,.999999)-(still?0:design.cameraOffset??0)
+    const pass=flowing(design)&&!still?Math.floor(cameraPosition(design,elapsed.current)):0
+    elapsed.current=(flowing(design)&&!still?Math.max(0,pass+target):wrap(target))*loop
     paint()
     refresh(n=>n+1)
   }
@@ -92,11 +95,11 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
   const addAt=useRef<HTMLButtonElement>(null)
   const count=activeIds(design).length
   const vacancyName=POSITIONS[design.layout][count]
-  const canMove=design.layout==='scatter' && (topView||design.move!=='tour')
+  const canMove=(design.layout==='scatter'||design.layout==='plain') && (topView||design.move!=='tour')
   const editingTour=topView && design.move==='tour'
-  const shown=useMemo<Design>(()=>editingTour?{...design,move:'wander'}:design,[editingTour,design])
+  const shown=useMemo<Design>(()=>editingTour?{...design,move:'wander',cameraOffset:0}:design,[editingTour,design])
   const [boardWidth,boardHeight]=boardDimensions(design.layout,1)
-  const repeating=design.layout==='scatter'||design.layout==='grid'
+  const repeating=design.layout==='plain'||design.layout==='scatter'||design.layout==='grid'
   const mode=topView?' top-view'+(repeating?' repeat-view':''):''
 
   useLayoutEffect(()=>{
@@ -334,15 +337,15 @@ export default function Preview({design,edit,motion,playing,active,toggle,elapse
     if(outline.current)outline.current.style.transform=''
     if(e.type==='pointerup' && g.target && !g.moving)editIcon(g.target.id)
   }
-  const topHint=canMove?'拖动图案排布，点按可编辑，拖动空白处平移顶视图':'点按图案编辑或替换，拖动可平移顶视图'
+  const topHint=canMove?'拖动图案排布，点按查看设置，拖动空白处平移顶视图':'点按图案查看设置或替换，拖动可平移顶视图'
   return <div className={'stage'+mode+(large?' is-full':'')+(sleeping?' dormant':'')+(ratio<1?' portrait':'')} ref={cover}
       style={{'--ratio':topView?boardWidth/boardHeight:ratio,'--tint':design.palette.light,'--tint-end':design.palette.base} as CSSProperties}
       onPointerMove={large?wake:undefined} onPointerDown={large?wake:undefined} onFocus={large?wake:undefined}>
     <div className="viewport">
       <div className="paper">
       <canvas ref={canvas} aria-label={topView?'顶视图，'+topHint:'动态壁纸预览，拖动可调整取景'} role="img"
-        title={large?undefined:topView?topHint:canMove?'点按图案编辑，拖动图案调整位置，拖动空白处调整取景':
-          design.move==='tour'?'拖动调整取景':'点按图案编辑或替换，拖动调整取景'}
+        title={large?undefined:topView?topHint:canMove?'点按图案查看设置，拖动图案调整位置，拖动空白处调整取景':
+          design.move==='tour'?'拖动调整取景':'点按图案查看设置或替换，拖动调整取景'}
         onPointerDown={begin} onPointerMove={pan} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
         onPointerLeave={()=>{if(!drag.current)highlight()}} onDoubleClick={topView?undefined:enlarge}/>
       {topView && <>

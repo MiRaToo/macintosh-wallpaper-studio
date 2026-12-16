@@ -1,15 +1,17 @@
-import { ChevronDown, ChevronRight, Plus, RotateCcw, Shuffle, Check, Pencil } from 'lucide-react'
-import { activeIds, elementOptions, hasText, LAYOUTS, MOVES, PALETTES, selectedIcons, type Design, type Layout } from '../art/design'
+import { useState } from 'react'
+import { SlidersHorizontal, ChevronDown, ChevronRight, Plus, RotateCcw, Shuffle, Check, Pencil } from 'lucide-react'
+import { activeIds, elementOptions, hasText, LAYOUTS, PALETTES, selectedIcons, type Design, type Layout } from '../art/design'
 import { pixelText } from '../art/typography'
 import { Pixel, Range, Popup, FontSize } from './parts'
 import { type Edit } from '../state'
-import { MotionControls, SpeedControl, type MotionChange } from './MotionControls'
-import { EFFECTS } from '../art/motion'
+import { TimePixel } from './LiveIcons'
+import { isDynamic } from '../art/actors'
+import { Lens, Playback, type MotionChange } from './MotionControls'
 import { Popover } from '@base-ui/react/popover'
 
 type Props={
   design:Design; edit:Edit; reset:()=>void; randomize:()=>void
-  palette:()=>void; library:(id?:string)=>void; motion:MotionChange
+  palette:()=>void; library:(id?:string,dynamic?:boolean)=>void; motion:MotionChange
 }
 function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
   const canShuffle=design.layout==='scatter'||(design.layout==='grid'&&design.ids.length>1)||(design.layout==='focus'&&design.ids.length>2)
@@ -45,23 +47,27 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
 }
 
 export default function Editor({design:d,edit,reset,randomize,palette,library,motion}:Props) {
+  const [page,choose]=useState(0)
   const icons=selectedIcons(d)
   const o=elementOptions(d.layout,icons.length)
-  const more=icons.length>11
-  const visible=more ? icons.slice(0,10) : icons.slice(0,11)
+  const plain=d.layout==='plain'
   const special=['hello','time','paint','control','desktop','write'].includes(d.layout)
   const contentName=o.field??'欢迎文字'
   const face=d.letterFace??'classic'
   const nextPosition=o.positions[icons.length]
-  const hint=o.canAdd?'点按图案可编辑，点 + 添加到「'+nextPosition+'」。':
-    d.layout==='time'?'点按角标可编辑或替换，时间跟随本机。':
-    o.canRemove?'点按图案可编辑、替换或移除配图。':'位置固定，点按图案可编辑或替换。'
+  const hint=o.canAdd?'点按图案查看设置，点 + 添加到「'+nextPosition+'」。':
+    d.layout==='time'?'点按角标查看设置或替换，时间跟随本机。':
+    o.canRemove?'点按图案查看设置、替换或移除配图。':'位置固定，点按图案查看设置或替换。'
   const activeColor=PALETTES.findIndex(p=>p.name===d.palette.name)
   return <aside className="editor" aria-label="自定义壁纸">
     <div className="row editor-heading">
       <h2>自定义</h2>
       <button className="small-link" onClick={reset}><RotateCcw size={15}/>重置</button>
     </div>
+    <div className="binary editor-tabs" role="group" aria-label="自定义分类">
+      {['画面','镜头','播放'].map((name,i)=><button key={name} aria-pressed={page===i} onClick={()=>choose(i)}>{name}</button>)}
+    </div>
+    {page===0?<div className="design-sections">
     <section className="color-group">
       <div className="row"><h3>主题配色</h3>
         <button className="small-link" onClick={palette} aria-label="配色与质感" title="配色与质感">{d.spectrum?'光谱循环':d.palette.name}<ChevronRight size={14}/></button>
@@ -84,18 +90,31 @@ export default function Editor({design:d,edit,reset,randomize,palette,library,mo
             {o.canAdd?'还可添加 '+o.remaining+' 个':o.canRemove?'已满，可替换或移除':'仅可替换'}
           </span>}
       </div>
-      <div className={'element-grid'+(o.free?'':' positioned')+(d.layout==='focus'?' close-up':'')}>
-        {visible.map((item,i)=><button key={item.id} aria-label={'编辑'+item.name} aria-description={o.positions[i]}
-          title={(o.positions[i]?o.positions[i]+' · ':'')+'编辑或替换'+item.name} onClick={()=>library(item.id)}>
-          <Pixel glyph={item.glyph}/>
-          <Pencil aria-hidden className="tile-edit" size={10}/>
-          {!o.free && <small>{o.positions[i]}</small>}
-        </button>)}
-        {more && <button className="extra-count" onClick={()=>library()} aria-label="更多已选图案">+{icons.length-10}</button>}
-        {o.canAdd && <button className="add-tile" onClick={()=>library()} title={o.free?'添加图案、导入图片或绘制像素':'添加到「'+nextPosition+'」'}
-          aria-label="添加图案" aria-description={nextPosition}><Plus size={21}/>{!o.free&&<small>{nextPosition}</small>}</button>}
-      </div>
-      {!o.free && <p className="element-note">{hint}</p>}
+      {[true,false].map(dynamic=>{
+        const group=icons.filter(item=>isDynamic(item.id)===dynamic)
+        if(!group.length&&!o.canAdd)return null
+        const more=group.length>5 && o.free
+        const name=dynamic?'动态图案':'静态图案'
+        return <div className="chosen-section" key={name} role="group" aria-label={'已选'+name}>
+          <span>{name}</span>
+          <div className={'element-grid'+(o.free?'':' positioned')+(d.layout==='focus'?' close-up':'')}>
+            {(more?group.slice(0,4):group).map(item=>{
+              const pos=o.positions[icons.indexOf(item)]
+              const action=dynamic?'设置'+item.name+'动作':'编辑'+item.name
+              return <button key={item.id} aria-label={action} aria-description={pos}
+                title={(pos?pos+' · ':'') +action} onClick={()=>library(item.id)}>
+                {['clock','watch','digital'].includes(item.id)?<TimePixel id={item.id} design={d}/>:<Pixel glyph={item.glyph}/>}
+                {dynamic?<SlidersHorizontal aria-hidden className="tile-edit" size={10}/>:<Pencil aria-hidden className="tile-edit" size={10}/>}
+                {!o.free&&<small>{pos}</small>}
+              </button>
+            })}
+            {more&&<button className="extra-count" onClick={()=>library(undefined,dynamic)} aria-label={'更多已选'+name}>+{group.length-4}</button>}
+            {o.canAdd&&<button className="add-tile" onClick={()=>library(undefined,dynamic)} title={o.free?'添加'+name:'添加到「'+nextPosition+'」'}
+              aria-label={'添加'+name} aria-description={nextPosition}><Plus size={17}/>{!o.free&&<small>{nextPosition}</small>}</button>}
+          </div>
+        </div>
+      })}
+      {!o.free?<p className="element-note">{hint}</p>:<p className="element-note">点按动态图案调动作，点按静态图案改像素。</p>}
       {hasText(d) && <>
       <div className="greeting">
         <input className="text-field" aria-label={contentName} maxLength={24} placeholder={'输入'+contentName} value={d.text}
@@ -116,25 +135,16 @@ export default function Editor({design:d,edit,reset,randomize,palette,library,mo
     </section>
     <div className="rule"/>
     <section className="adjustments">
+      <div className="row"><h3>构图</h3><LayoutControl design={d} edit={edit}/></div>
+      {icons.length>0&&<>
       <Range label="图案大小" min={55} max={175} value={d.size} unit="%" change={size=>edit({size},'size')}/>
-      <Range label={special ? '图案位置' : '排列密度'} min={10} max={100} value={d.density} unit="%" change={density=>edit({density},'density')}/>
+      {(!plain||icons.length>1)&&<Range label={special ? '图案位置' : '排列密度'} min={10} max={100} value={d.density} unit="%" change={density=>edit({density},'density')}/>}
       <Range label="倾斜角度" min={-45} max={45} value={d.angle} unit="°" change={angle=>edit({angle},'angle')}/>
+      </>}
     </section>
-    <div className="rule"/>
-    <section className="mode-controls">
-      <div className="row">
-        <h3>布局方式</h3>
-        <LayoutControl design={d} edit={edit}/>
-      </div>
-      <div className="row">
-        <h3>屏保动效</h3>
-        <Popup label="设置动态效果" className="small-link"
-          trigger={<>{MOVES[d.move]}{d.effect!=='off'&&' · '+EFFECTS[d.effect??'dissolve']}<ChevronDown size={14}/></>}>
-          <MotionControls design={d} change={motion}/>
-        </Popup>
-      </div>
-      <SpeedControl design={d} change={motion}/>
-    </section>
+    </div>:<section className="motion-panel editor-motion" key={page}>
+      {page===1?<Lens design={d} change={motion}/>:<Playback design={d} change={motion}/>}
+    </section>}
     <button className="button random" onClick={randomize}><Shuffle size={17}/>随机生成</button>
   </aside>
 }

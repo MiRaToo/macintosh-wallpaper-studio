@@ -18,7 +18,7 @@ export function stepSpeed(speed:number,step:number){
 // On tour, time a sweep to each crossing between two panels.
 function timing(d:Design){
   const tour=d.move==='tour'
-  const interval=period(d)/(tour?6:d.move==='slide'?9:3)
+  const interval=period(d)/(tour?6:Math.max(1,Math.round(period(d)*d.speed/10)))
   return {interval,start:tour?.34:.16,duration:tour?.32:.42}
 }
 export function nextSweep(d:Design,elapsed:number){

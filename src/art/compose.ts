@@ -1,13 +1,17 @@
-import { Bitmap, sprite, fitGlyph, type Glyph } from './bitmap'
-import { activeIds, aspect, type Design, type Layout, hasText, selectedIcons, period, tourLayouts } from './design'
-import { computer, type PixelIcon } from './icons'
+import { digitData, digits, localTime, clockHands } from './clock'
+import { Bitmap, fitGlyph, type Glyph } from './bitmap'
+import { activeIds, aspect, type Design, type Layout, hasText, tourLayouts } from './design'
+import { type PixelIcon } from './icons'
+import { pose, animatedIcons, type Pose } from './actors'
+const mx=(id:string,f:Pose)=>id==='pointer'?f.dx:0
+const my=(id:string,f:Pose)=>id==='pointer'?f.dy:0
 import { ideographic, letterIcon, pixelText, sizedText, textRows } from './typography'
 export { letterIcon, pixelText } from './typography'
 
 export type Stop = { x:number; span:number; layout:Layout }
 export type Placement = { key:string; id:string; left:number; top:number; w:number; h:number }
 type Vacancy={x:number;y:number}
-export type Plane = { map: Bitmap; span: number; travel: number; stops?:Stop[]; placements?:Placement[]; vacancy?:Vacancy }
+export type Plane = { single?:boolean; map: Bitmap; span: number; travel: number; stops?:Stop[]; placements?:Placement[]; vacancy?:Vacancy }
 type Stamp = [id: string, x: number, y: number]
 
 function generator(seed: number) {
@@ -66,12 +70,12 @@ function inSlot(item:PixelIcon,d:Design) {
   return {...item,glyph:b.glyph(false)}
 }
 
-function scatter(d: Design, scale=1): Plane {
+function scatter(d: Design, now:Date, f:Pose, scale=1): Plane {
   const map = new Bitmap(Math.round(120*scale)*2,Math.round(96*scale)*2,true)
   const blocked = new Bitmap(map.width,map.height,true)
   const rand = generator(d.seed || 1120)
   const gap = Math.max(2, Math.round(2 + (100-d.density)**1.5 * .024))
-  const items = selectedIcons(d).map(item=>inSlot(item,d))
+  const items = animatedIcons(d,f,now).map(item=>inSlot(item,d))
   const template=(item:PixelIcon)=>d.slots?.[item.id]?.template??item.id
   const byTemplate=new Map(items.map(item=>[template(item),item]))
   const counts = new Map<string, number>()
@@ -95,7 +99,8 @@ function scatter(d: Design, scale=1): Plane {
     const index=counts.get(id)??0
     counts.set(id,index+1)
     const key=id+'-'+index
-    const [dx,dy]=d.offsets?.[key]??[0,0]
+    const [ox,oy]=d.offsets?.[key]??[0,0]
+    const dx=ox+Math.max(-3,mx(id,f)),dy=oy+my(id,f)
     placements.push({key,id,left:l+dx,top:t+dy,w,h})
     const x0=d.move==='tour'?Math.max(3,Math.min(map.width-w-3,l+dx)):l+dx
     map.paste(glyph, x0, t+dy)
@@ -134,7 +139,7 @@ function scatter(d: Design, scale=1): Plane {
   }
   // A sparse layout or a large selection can exhaust the initial tile.
   // Grow the repeating sheet before using spare space for copies.
-  if(left.size && map.width<1400)return scatter(d,scale*1.4)
+  if(left.size && map.width<1400)return scatter(d,now,f,scale*1.4)
   for (let i=0; i<1350; i++) {
     const item = items[Math.floor(rand() * items.length)]
     const x = Math.floor((rand()-.5)*map.width), y = Math.floor((rand()-.5)*map.height)
@@ -147,6 +152,7 @@ export function hit(plane:Plane,x:number,y:number):Placement|undefined {
   const { map, placements }=plane
   if(!placements)return
   const startX=x+map.width/2, startY=y+map.height/2
+  if(plane.single&&(startX<0||startY<0||startX>=map.width||startY>=map.height))return
   const wrap=(v:number,n:number)=>((v%n)+n)%n
   for(let i=placements.length-1;i>=0;i--) {
     const item=placements[i]
@@ -154,8 +160,29 @@ export function hit(plane:Plane,x:number,y:number):Placement|undefined {
   }
 }
 
-function grid(d: Design): Plane {
-  const items = selectedIcons(d).map(item=>inSlot(item,d))
+// One copy of each chosen item. Each ID keeps its own drag offset.
+function plain(d:Design,now:Date,f:Pose):Plane{
+  const items=animatedIcons(d,f,now)
+  const step=Math.round(36+(100-d.density)*.16)
+  const rows=Math.max(1,Math.ceil(Math.sqrt(items.length/1.7)))
+  const columns=Math.max(1,Math.ceil(items.length/rows))
+  const map=new Bitmap(Math.max(320,step*(columns+2)*2),Math.max(320,step*(rows+2)*2),true)
+  const placements:Placement[]=[]
+  const span=Math.max(146,step*(columns+.6),step*rows*1.65)
+  items.forEach(({id,glyph},i)=>{
+    const key=id+'-0'
+    const [ox,oy]=d.offsets?.[key]??[0,0]
+    const col=i%columns,row=Math.floor(i/columns)
+    const n=Math.min(columns,items.length-row*columns)
+    const x=step*(col-(n-1)/2)+ox+mx(id,f)
+    const y=step*(row-(rows-1)/2)+oy+my(id,f)
+    placements.push({id,key,...stamp(map,glyph,Math.max(19-map.width/2,Math.min(map.width/2-19,x)),Math.max(19-map.height/2,Math.min(map.height/2-19,y)))})
+  })
+  return {map,span,travel:1,placements,single:true}
+}
+
+function grid(d: Design,now:Date,f:Pose): Plane {
+  const items = animatedIcons(d,f,now).map(item=>inSlot(item,d))
   const placements:Placement[]=[]
   const cell = Math.max(10,...items.map(i => Math.max(i.glyph.length, i.glyph[0].length))) + Math.round(4 + (100 - d.density)*.28)
   let count = Math.max(4,Math.ceil(Math.sqrt(items.length)))
@@ -167,19 +194,19 @@ function grid(d: Design): Plane {
   for (let j=-start;j<count-start;j++)
     for (let i=-start;i<count-start;i++) {
       const k = ((i + j*count) % items.length + items.length) % items.length
-      track(placements,items[k].id,stamp(map, items[k].glyph, i*cell, j*cell))
+      track(placements,items[k].id,stamp(map, items[k].glyph, i*cell+mx(items[k].id,f), j*cell+my(items[k].id,f)))
     }
   return {map, span:128, travel:1,placements}
 }
 
-function focus(d: Design): Plane {
+function focus(d: Design,now:Date,f:Pose): Plane {
   // Leave enough native pixels for fine outlines on the small satellites.
   const map = new Bitmap(288,320,true)
   const placements:Placement[]=[]
-  const [hero,...icons] = selectedIcons(d)
+  const [hero,...icons] = animatedIcons(d,f,now)
   const heroSize = hero.lettering?.fontSize ? 32 : Math.max(hero.glyph.length, hero.glyph[0].length)
   const size = Math.min(40,Math.max(1,Math.round(58/heroSize)))
-  track(placements,hero.id,stamp(map,hero.glyph,0,0,size))
+  track(placements,hero.id,stamp(map,hero.glyph,mx(hero.id,f),my(hero.id,f),size))
   const span = Math.max(154,Math.round(2.85*size*heroSize))
   const margin = (60-d.density)*.17
   const rand = generator(d.seed || 322)
@@ -193,37 +220,9 @@ function focus(d: Design): Plane {
     const dy = Math.max(limit+2,span*.175 + margin)
     const cx=Math.round(x*dx+rand()*3-1.5),cy=Math.round(y*dy)
     if(!icons[i])vacancy={x:cx,y:cy}
-    else track(placements,icons[i].id,stamp(map,glyph,cx,cy))
+    else track(placements,icons[i].id,stamp(map,glyph,cx+mx(icons[i].id,f),cy+my(icons[i].id,f)))
   })
   return {map,span,travel:.65,placements,vacancy}
-}
-
-const digitData = [
-  '01110 11011 11011 11011 11011 11011 01110',
-  '00100 01100 00100 00100 00100 00100 01110',
-  '01110 11011 00011 00110 01100 11000 11111',
-  '11110 00011 00011 01110 00011 00011 11110',
-  '00011 00111 01111 11011 11111 00011 00011',
-  '11111 11000 11000 11110 00011 00011 11110',
-  '01111 11000 11000 11110 11011 11011 01110',
-  '11111 00011 00110 00110 01100 01100 01100',
-  '01110 11011 11011 01110 11011 11011 01110',
-  '01110 11011 11011 01111 00011 00011 11110',
-].map(s => sprite(s.replaceAll('0','.').replaceAll('1','#')))
-
-function digits(value: string) {
-  const b = new Bitmap(value.length*6,7)
-  let x = 0
-  for (const char of value) {
-    if (char === ':') {
-      b.dot(x+1,2).dot(x+1,5)
-      x += 4
-    } else if (/\d/.test(char)) {
-      b.paste(digitData[Number(char)], x,0)
-      x += 6
-    }
-  }
-  return b.glyph()
 }
 
 function frame(b: Bitmap, x: number, y: number, w: number, h: number, title = '') {
@@ -241,9 +240,9 @@ function frame(b: Bitmap, x: number, y: number, w: number, h: number, title = ''
   }
 }
 
-function patternBook(d:Design) {
+function patternBook(d:Design,now:Date,f:Pose) {
   const b=new Bitmap(180,140,true)
-  const icons=selectedIcons(d)
+  const icons=animatedIcons(d,f,now)
   const placements:Placement[]=[]
   let vacancy:Vacancy|undefined
   const pitch=Math.round(7+(100-d.density)*.12)
@@ -270,7 +269,7 @@ function patternBook(d:Design) {
     if(!icons[i])continue
     const g=icons[i].glyph
     const w=g[0].length,h=g.length
-    const l=x-Math.floor(w/2),t=y-Math.floor(h/2)
+    const l=x-Math.floor(w/2)+mx(icons[i].id,f),t=y-Math.floor(h/2)+my(icons[i].id,f)
     b.fill(l-3,t-3,w+6,h+6,'clear').paste(g,l,t)
     track(placements,icons[i].id,bounds(g,l,t))
   }
@@ -286,9 +285,9 @@ function pasteBadge(b:Bitmap, g:Glyph,x:number,y:number,margin=2){
 }
 
 // The windows and the user-supplied one-bit icons share one integer grid.
-function desk(d: Design, now: Date, seconds: number): Plane {
+function desk(d: Design, now: Date, f:Pose): Plane {
   const b = new Bitmap(224,168,true)
-  const items = selectedIcons(d)
+  const items = animatedIcons(d,f,now)
   const placements:Placement[]=[]
   const g = (i: number) => items[i].glyph
   const record=(i:number,box:ReturnType<typeof bounds>)=>track(placements,items[i].id,box)
@@ -315,7 +314,7 @@ function desk(d: Design, now: Date, seconds: number): Plane {
       markVacancy(i,30,79+33*i)
       if(!items[i])continue
       const glyph=fitIcon(items[i],19,22)
-      record(i,pasteBadge(b,glyph,30,79+33*i,0))
+      record(i,pasteBadge(b,glyph,30+Math.round(mx(items[i].id,f)/3),79+33*i+Math.round(my(items[i].id,f)/2),0))
     }
     const lines=setting?.lines??textRows(d.text,132,17,14,d.letterFace)
     const start=58+Math.round(px*.4)
@@ -324,7 +323,7 @@ function desk(d: Design, now: Date, seconds: number): Plane {
       b.paste(line,start,y)
       if(i===lines.length-1){
         const caret=start+(line[0]?.length??0)+2
-        b.fill(caret,y-2,2,setting?line.length+4:lines.length===1?21:16)
+        if(f.caret)b.fill(caret,y-2,2,setting?line.length+4:lines.length===1?21:16)
       }else y+=setting?line.length+setting.gap:18
     }
     const firstRule=setting?Math.max(110,y+lines.at(-1)!.length+8):110+10*(lines.length-1)
@@ -345,7 +344,7 @@ function desk(d: Design, now: Date, seconds: number): Plane {
       if(!items[i])continue
       const icon=g(i),w=icon[0].length,h=icon.length
       const title=i===0 && setting?setting.lines[0]:pixelText(labels[i],54,10,i===0?d.letterFace:'classic')
-      const left=cx-Math.floor(w/2), top=y-Math.floor(h/2)
+      const left=cx-Math.floor(w/2)+mx(items[i].id,f), top=y-Math.floor(h/2)+my(items[i].id,f)
       if(i===0)b.fill(left-2,top-2,w+4,h+4).paste(icon,left,top,1,'clear')
       else b.paste(icon,left,top)
       record(i,bounds(icon,left,top))
@@ -365,19 +364,19 @@ function desk(d: Design, now: Date, seconds: number): Plane {
     const extra=setting?Math.max(0,Math.ceil((setting.height-21)/2)):lines.length===3?10:0
     const h=77+2*extra, top=46-extra
     b.fill(44,top+3,140,h).fill(41,top,140,h,'clear').rect(41,top,140,h).rect(43,top+2,136,h-4)
-    const glyph = items[0].id === 'mac' && blinking(d,seconds) ? computer(true).glyph() : g(0)
+    const glyph = g(0)
     if(setting){
       // Keep the icon above the text, growing the window for larger lines.
       const start=top+Math.round((h+38-setting.height)/2)
       const iconCenter=Math.round((top+start)/2)
-      record(0,stamp(b,glyph,0,iconCenter-b.height/2))
+      record(0,stamp(b,glyph,mx(items[0].id,f),iconCenter-b.height/2+my(items[0].id,f)))
       let y=start
       for(const line of lines){
         b.paste(line,Math.round((b.width-line[0].length)/2),y)
         y+=line.length+setting.gap
       }
     }else{
-      record(0,stamp(b,glyph,0,!lines[0]?.length?0:lines.length===1?-9:-14-extra))
+      record(0,stamp(b,glyph,mx(items[0].id,f),my(items[0].id,f)+(!lines[0]?.length?0:lines.length===1?-9:-14-extra)))
       lines.forEach((message,i)=>{
         if(message.length)stamp(b,message,0,lines.length===1?19:11+i*16-extra)
       })
@@ -386,8 +385,8 @@ function desk(d: Design, now: Date, seconds: number): Plane {
       const second=fitIcon(items[1],21,21)
       const half=Math.floor(second[0].length/2)
       const rightEdge=112+Math.ceil((lines[0]?.[0]?.length??0)/2)
-      const x=Math.max(173-half,177-px-half,lines.length>1?173:rightEdge+2)
-      const y=109+extra+Math.round(px*.28)
+      const x=Math.max(173-half,177-px-half,lines.length>1?173:rightEdge+2)-mx(items[1].id,f)
+      const y=109+extra+Math.round(px*.28)+my(items[1].id,f)
       // Keep the corner pointer outlined. Letters need the paper to
       // continue through their counters, even outside the window.
       if(items[1].lettering)b.fill(x-1,y-1,second[0].length+2,second.length+2,'clear')
@@ -413,14 +412,14 @@ function desk(d: Design, now: Date, seconds: number): Plane {
       const a = (unit * 2 - .5) * Math.PI
       b.line(cx,cy,cx+Math.round(Math.cos(a)*length),cy+Math.round(Math.sin(a)*length))
     }
-    hand((now.getHours() + now.getMinutes()/60)/12,10)
-    hand(now.getMinutes()/60,15)
+    const [hour,minute]=clockHands(now)
+    hand(hour,10)
+    hand(minute,15)
+    if(f.second>=0)hand(f.second/60,17)
     b.fill(cx-1,cy-1,3,3)
-    const display = (n: number) => String(n).padStart(2,'0')
-    const time = display(now.getHours())+':'+display(now.getMinutes())
-    b.paste(digits(time),105,83,2)
-    record(0,pasteBadge(b,fitIcon(items[0],22,22),43+Math.floor(px/2),48))
-    if (items.length>1) record(1,pasteBadge(b,fitIcon(items[1],22,22),181-Math.floor(px/2),120))
+    b.paste(digits(localTime(now)),105,83,2)
+    record(0,pasteBadge(b,fitIcon(items[0],22,22),43+Math.floor(px/2)+mx(items[0].id,f),48+my(items[0].id,f)))
+    if (items.length>1) record(1,pasteBadge(b,fitIcon(items[1],22,22),181-Math.floor(px/2)+mx(items[1].id,f),120+my(items[1].id,f)))
     markVacancy(1,181-Math.floor(px/2),120)
     return {map:b,span:182,travel:.55,placements,vacancy}
   }
@@ -442,12 +441,12 @@ function desk(d: Design, now: Date, seconds: number): Plane {
       if(items[index]) {
         const glyph = g(index)
         const z = !items[index].lettering?.fontSize && Math.max(glyph[0].length, glyph.length) <= 17 ? 2 : 1
-        record(index,stamp(b,glyph,x+20-112,-7+Math.round(px*.54),z))
+        record(index,stamp(b,glyph,x+20-112+Math.round(mx(items[index].id,f)/2),-7+Math.round(px*.54)+my(items[index].id,f),z))
       }
       b.rect(x,104,40,36).fill(x+2,106,36,32,i===1?'ink':i%2?'light':'check')
       if(i===1 && items[5]) {
         const image=g(5)
-        const left=x+Math.floor((40-image[0].length)/2),top=105+Math.floor((34-image.length)/2)
+        const left=x+Math.floor((40-image[0].length)/2)+mx(items[5].id,f),top=105+Math.floor((34-image.length)/2)+my(items[5].id,f)
         b.paste(image,left,top,1,'clear')
         record(5,bounds(image,left,top))
       }
@@ -466,10 +465,10 @@ function desk(d: Design, now: Date, seconds: number): Plane {
   }
   const level = 75 - px
   b.fill(61,level,32,10,'clear').rect(61,level,32,10,1).fill(63,level+7,28,1)
-  if(items[1])record(1,stamp(b,fitIcon(items[1],32,23),-42,35))
-  record(0,stamp(b,g(0),36,-20,!items[0].lettering?.fontSize && Math.max(g(0).length,g(0)[0].length)<23 ? 2:1))
+  if(items[1])record(1,stamp(b,fitIcon(items[1],32,23),-42+mx(items[1].id,f),35+my(items[1].id,f)))
+  record(0,stamp(b,g(0),36+mx(items[0].id,f),-20+my(items[0].id,f),!items[0].lettering?.fontSize && Math.max(g(0).length,g(0)[0].length)<23 ? 2:1))
   b.fill(120,95,56,1)
-  if(items[2])record(2,stamp(b,fitGlyph(g(2),32,30),37,31))
+  if(items[2])record(2,stamp(b,fitGlyph(g(2),32,30),37+mx(items[2].id,f),31+my(items[2].id,f)))
   markVacancy(1,70,119)
   markVacancy(2,149,115)
   return {map:b,span:145,travel:.94,placements,vacancy}
@@ -482,13 +481,15 @@ function paperHeight(ratio:number) {
 }
 
 function composeScene(d: Design, now: Date, seconds: number, ratio:number): Plane {
+  const f=pose(d,now,seconds)
   switch(d.layout) {
-    case 'scatter': return scatter(d)
-    case 'grid': return grid(d)
-    case 'focus': return focus(d)
-    case 'patterns': return patternBook(d)
+    case 'plain': return plain(d,now,f)
+    case 'scatter': return scatter(d,now,f)
+    case 'grid': return grid(d,now,f)
+    case 'focus': return focus(d,now,f)
+    case 'patterns': return patternBook(d,now,f)
     default: {
-      const scene=desk(d,now,seconds)
+      const scene=desk(d,now,f)
       const b=scene.map, height=paperHeight(ratio)
       if(height===b.height) return scene
       const map=new Bitmap(b.width,height,true)
@@ -512,7 +513,7 @@ export function compose(d: Design, now = new Date(), seconds = 0, ratio=aspect(d
       ids=Array.from(new Set([ids[0],'pointer',...ids]))
     }
     const text=layout==='desktop' && d.layout!=='desktop' ? 'Macintosh' : d.text
-    return composeScene({...d,layout,ids,positionCount:undefined,text},now,0,ratio)
+    return composeScene({...d,layout,ids,positionCount:undefined,text},now,seconds,ratio)
   })
   const width=scenes.reduce((w,s)=>w+s.map.width,0)
   const height=Math.max(192,...scenes.map(s=>s.map.height))
@@ -541,14 +542,9 @@ export function compose(d: Design, now = new Date(), seconds = 0, ratio=aspect(d
   return {map,stops,travel:1,span:scenes[0].span}
 }
 
-function blinking(d: Design, seconds: number) {
-  return Math.abs((seconds/period(d)*6)%1-.5)<.019
-}
-
 const designKeys = new WeakMap<Design,string>()
 export function patternKey(d: Design, now: Date, seconds: number, ratio=aspect(d.ratio)) {
-  // Designs are immutable. Only the clock, the little face and the paper
-  // format can change between frames of the same design.
+  // Cache the static portion of the texture key by design identity.
   let key=designKeys.get(d)
   if(!key) {
     const ids=activeIds(d)
@@ -556,7 +552,7 @@ export function patternKey(d: Design, now: Date, seconds: number, ratio=aspect(d
       d.custom.filter(c=>ids.includes(c.id)).map(c=>[c.id,c.glyph,c.lettering])])
     designKeys.set(d,key)
   }
-  const minute=d.layout === 'time' || d.move==='tour' ? Math.floor(now.getTime()/60000) : 0
-  const blink=d.layout === 'hello' && d.move!=='tour' && d.ids[0]==='mac' && blinking(d,seconds)
+  const minute=d.layout === 'time' || d.move==='tour'||d.ids.some(id=>['watch','clock','digital'].includes(id)) ? localTime(now) : ''
+  const blink=d.layout === 'hello' && d.move!=='tour' && d.ids[0]==='mac' && pose(d,now,seconds).blink
   return [paperHeight(ratio),minute,blink,key].join('|')
 }
