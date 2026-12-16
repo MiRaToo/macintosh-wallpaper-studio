@@ -1,3 +1,4 @@
+import { SceneActions } from './SceneActions'
 import { useEffect, useState } from 'react'
 import { localTime } from '../art/clock'
 import { available, localWatch } from '../art/actors'
@@ -112,7 +113,6 @@ export function Lens({design:d,change}:Settings){
 }
 
 export function Playback({design:d,change}:Settings){
-  const action=({write:'逐字输入',control:'音量滑块',desktop:'拖放文件夹',paint:'手写 hello'} as Partial<Record<Design['layout'],string>>)[d.layout]
   const effect=d.effect??'dissolve',pointer=d.pointer??'ripple'
   return <>
     <div className="motion-group">
@@ -120,15 +120,7 @@ export function Playback({design:d,change}:Settings){
         action={<button className="speed-reset" title="恢复原速 (0)" onClick={()=>change({speed:1})}>原速</button>}/>
       <small>同时调整镜头、动作和特效，本机时钟保持实时。</small>
     </div>
-    {action&&d.move!=='tour'&&<div className="motion-group">
-      <div className="row"><h4>{action}</h4><Toggle label={action} value={!!d.script} onChange={script=>change({script,...(!script&&pointer==='operate'?{pointer:'off'}:{})},script)}/></div>
-      {d.script&&<>
-        <button className="small-link" onClick={()=>change({script:true},true)}><RotateCw size={13}/>从头试播动作</button>
-        <Range label="动作速度" min={0} max={4} step={.25} unit="×" value={d.actionRate??1} change={actionRate=>change({actionRate})}/>
-        <div className="row">模拟指针<Toggle label="模拟指针" value={d.showCursor!==false} onChange={showCursor=>change({showCursor})}/></div>
-        {d.layout==='write'&&<div className="row">输入后框选<Toggle label="输入后框选" value={d.selectText!==false} onChange={selectText=>change({selectText})}/></div>}
-      </>}
-    </div>}
+    <SceneActions design={d} change={change}/>
     <div className="soft-line"/>
     <div className="motion-group">
       <div className="row"><h4>画面特效</h4>

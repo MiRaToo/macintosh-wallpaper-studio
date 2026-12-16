@@ -6,6 +6,8 @@ import { camera, switchPath, turnSlide } from './art/camera'
 import { compose } from './art/compose'
 import { changeSpeed, nextSweep } from './art/motion'
 import type { Artwork } from './art/document'
+import { actionTime } from './art/story'
+import { clipAt, editAt, resolveClips } from './art/tracks'
 import { getFavorites, storeFavorites, uniqueId, useDesign, type Saved } from './state'
 import Header from './ui/Header'
 import Preview from './ui/Preview'
@@ -25,7 +27,14 @@ function App(){
   const frames=playlist(program)
   const [position,setPosition]=useState(0)
   const index=frames?Math.min(position,frames.length-1):0
-  const design=useMemo(()=>frames?{...frames[index],ratio:program.ratio,speed:program.speed}:program,[frames,index,program])
+  const [seekVersion,refresh]=useState(0)
+  const [,setSegment]=useState<Design>()
+  const raw=frames?.[index]??program
+  function fraction(){
+    return frames?locate(program,elapsed.current).local/shotLength(raw):actionTime(raw,elapsed.current)/20
+  }
+  const currentClip=resolveClips(raw,fraction())
+  const design=useMemo(()=>frames?{...currentClip,ratio:program.ratio,speed:program.speed}:currentClip,[frames,currentClip,program])
   const [picking,setPicking]=useState(false)
   const [playing,play] = useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [topView,setTopView] = useState(false)
@@ -47,7 +56,14 @@ function App(){
   function localTime(){
     return frames?sceneSeconds(design,locate(program,elapsed.current).local):elapsed.current
   }
+  function seek(fraction:number){
+    elapsed.current=seekScene(program,index,Math.max(0,Math.min(.99999999,fraction+1e-9)))
+    play(false)
+    setTopView(false)
+    refresh(n=>n+1)
+  }
   function jump(at:number){
+    refresh(n=>n+1)
     elapsed.current=seekScene(program,at,playing ? .15 : .5)
     setPosition(locate(program,elapsed.current).index)
     setTopView(false)
@@ -62,10 +78,11 @@ function App(){
     editProgram({sequence:frames,solo:false},group?group+at:undefined)
   }
   function edit(patch:Partial<Design>,group?:string){
-    if(!frames){editProgram(patch,group);return}
+    if(!frames){editProgram(program.cuts?.length?editAt(program,fraction(),patch):patch,group);return}
+    const point=fraction()
     const {speed,ratio,...local}=patch
     const next={...program,speed:speed??program.speed,ratio:ratio??program.ratio,
-      sequence:frames.map((frame,i)=>i!==index&&!ratio?frame:{...frame,...(i===index?local:{}),...(ratio?{ratio}:{})})}
+      sequence:frames.map((frame,i)=>i!==index&&!ratio?frame:editAt(frame,point,{...(i===index?local:{}),...(ratio?{ratio}:{})}))}
     if('shot' in patch){
       const at=locate(program,elapsed.current)
       elapsed.current=seekScene(next,index,at.local/shotLength(design))
@@ -94,6 +111,20 @@ function App(){
   }
   function motion(patch:Partial<Design>,preview=false) {
     if(!design.ids.length&&patch.move==='tour')return
+    if(raw.cuts?.length&&!preview&&!('speed' in patch)&&!('shot' in patch)){
+      if(patch.move||patch.cameraSpeed!==undefined||patch.effect||patch.pointer)play(false)
+      edit(patch,Object.keys(patch)[0])
+      return
+    }
+    if(preview&&!patch.script&&!patch.strokes&&raw.cuts?.some(c=>c.lane==='effect')){
+      const {at,end}=clipAt(raw,'effect',fraction())
+      edit(patch)
+      const start=at+.02*(end-at)
+      elapsed.current=frames?seekScene(program,index,start):(start+.5)*period(design)
+      setTopView(false)
+      play(true)
+      return
+    }
     const local=localTime()
     if(patch.move && patch.move!==design.move)patch={...patch,cameraOffset:0}
     else if(patch.cameraSpeed!==undefined)patch={...patch,...cameraChange(design,local,patch.cameraSpeed)}
@@ -111,7 +142,8 @@ function App(){
       setTopView(false)
       play(true)
     } else if(preview){
-      const sweep=patch.script ? .65*period(next) : nextSweep(next,local)
+      const start=(next.actionIn??0)+.15*((next.actionOut??1)-(next.actionIn??0))
+      const sweep=patch.script||patch.strokes ? (.5+start)*period(next) : nextSweep(next,local)
       elapsed.current=frames?seekScene(program,index,(sweep/period(next)+.5)%1):sweep
       setTopView(false)
       play(true)
@@ -125,7 +157,7 @@ function App(){
     }
     if(patch.script!==undefined||patch.actionRate!==undefined||patch.slideAngle!==undefined || patch.slideReturn!==undefined || patch.actors || patch.watchMode || patch.cameraSpeed!==undefined || patch.ease!==undefined || patch.shot!==undefined){setTopView(false);play(true)}
     const group=patch.move||patch.slideReturn!==undefined?undefined:
-      (['actionRate','slideAngle','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
+      (['paintText','text','volumeFrom','volumeTo','actionRate','slideAngle','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
     edit(patch,group)
   }
   const saveItems=(next:Saved[])=>{
@@ -174,11 +206,13 @@ function App(){
       collection={()=>open('collection')} exportWallpaper={()=>{stamp(Date.now());open('export')}}/>
     <main className="container workspace">
       <div className="viewer">
-        <Preview program={program} onScene={setPosition} design={design} edit={edit} motion={motion} elapsed={elapsed} active={!sheet && !picking} playing={playing} toggle={toggle} like={like} liked={!!current}
+        <Preview program={program} seekVersion={seekVersion} onSegment={setSegment} onScene={setPosition} design={design} edit={edit} motion={motion} elapsed={elapsed} active={!sheet && !picking} playing={playing} toggle={toggle} like={like} liked={!!current}
           topView={topView} setTopView={setTopView}
           editIcon={id=>{setDynamicGroup(undefined);select(id);open('library')}}/>
-        <Sequence onPicking={setPicking} program={program} index={index} saved={items} select={jump} update={update}
-          solo={()=>change({...design,solo:true,sequence:program.sequence})} selectPreset={applyPreset}/>
+        <Sequence transport={{elapsed,playing:playing&&!topView,toggle,seek,change:motion,
+          patch:(patch,group)=>{play(false);setTopView(false);edit(patch,group)}}}
+          onPicking={setPicking} program={program} index={index} saved={items} select={jump} update={update}
+          solo={()=>change({...raw,speed:program.speed,ratio:program.ratio,solo:true,sequence:program.sequence},localTime())} selectPreset={applyPreset}/>
       </div>
       <Editor design={design} edit={(patch,group)=>{
         if(patch.layout){

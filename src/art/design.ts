@@ -1,3 +1,4 @@
+import { validCuts, type Cut } from './tracks'
 import type { SceneEffect, PointerEffect } from './motion'
 import type { LetterFace } from './typefaces'
 import { BUILT_INS, BY_ID, type PixelIcon } from './icons'
@@ -77,6 +78,14 @@ export type Actor = typeof actors[number]
 export type Design = {
   sequence?:Design[]
   solo?:boolean
+  cuts?:Cut[]
+  actionIn?:number
+  actionOut?:number
+  paintText?:string
+  strokes?:[number,number][][]
+  volumeFrom?:number
+  volumeTo?:number
+  dragFrom?:number
   script?:boolean
   actionRate?:number
   showCursor?:boolean
@@ -203,6 +212,8 @@ export function usedDesign(d:Design):Design {
   const result={...d,...selectionPatch(d,ids),custom:d.custom.filter(c=>ids.includes(c.id))}
   delete result.sequence
   delete result.solo
+  if(d.layout!=='paint'||!d.script){delete result.paintText;delete result.strokes}
+  if(d.strokes?.length)delete result.paintText
   delete result.positionCount
   return result
 }
@@ -253,7 +264,7 @@ export function randomDesign(previous: Design): Design {
 export const shotLength=(d:Design)=>d.shot??(d.move==='tour'?20:d.move==='slide'?90:32)
 export const playlist=(d:Design)=>d.solo?undefined:d.sequence
 export const period = (d:Design) => (playlist(d)?.reduce((sum,frame)=>sum+shotLength(frame),0)??(shotLength(d)*(d.move==='tour'?6:1)))/d.speed
-export const cameraLoop=(d:Design)=>playlist(d)||d.script||d.move==='track'?period(d):period(d)/(d.cameraSpeed||1)
+export const cameraLoop=(d:Design)=>playlist(d)||d.cuts?.length||d.script||d.move==='track'?period(d):period(d)/(d.cameraSpeed||1)
 export const wrap=(n:number)=>n-Math.floor(n)
 export const cameraPosition=(d:Design,seconds:number)=>(d.cameraOffset??0)+seconds/period(d)*(d.cameraSpeed??1)
 export const cameraProgress=(d:Design,seconds:number)=>wrap(cameraPosition(d,seconds))
@@ -290,6 +301,16 @@ export function validDesign(value: unknown): value is Design {
   if (!value || typeof value !== 'object') return false
   const d = value as Design
   const between=(n:number,min:number,max:number)=>Number.isFinite(n)&&n>=min&&n<=max
+  if(d.cuts!==undefined&&(!validCuts(d.cuts)||d.move==='tour'))return false
+  if(!between(d.actionIn===undefined?0:d.actionIn,0,1)||!between(d.actionOut===undefined?1:d.actionOut,0,1)||
+    (d.actionIn??0)>=(d.actionOut??1))return false
+  if(d.paintText!==undefined&&(typeof d.paintText!=='string'||d.paintText.length>32))return false
+  if(d.strokes!==undefined&&(!Array.isArray(d.strokes)||d.strokes.length>100||
+    !d.strokes.every(line=>Array.isArray(line)&&line.length>0&&line.length<=4096&&line.every(p=>Array.isArray(p)&&p.length===2&&
+      p.every(Number.isInteger)&&between(p[0],47,206)&&between(p[1],31,126)))||
+    d.strokes.reduce((n,line)=>n+line.length,0)>4096))return false
+  if([d.volumeFrom,d.volumeTo].some(n=>n!==undefined&&!between(n,0,100))||
+     (d.dragFrom!==undefined&&(!Number.isInteger(d.dragFrom)||!between(d.dragFrom,0,3))))return false
   if(d.sequence!==undefined && (!Array.isArray(d.sequence)||!d.sequence.length||d.sequence.length>24||
     !d.sequence.every(frame=>frame && frame.sequence===undefined && frame.solo===undefined && frame.move!=='tour' && validDesign(frame))))return false
   if([d.solo,d.script,d.showCursor,d.selectText].some(v=>v!==undefined && typeof v!=='boolean') ||

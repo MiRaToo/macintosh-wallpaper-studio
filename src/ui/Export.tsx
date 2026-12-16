@@ -115,7 +115,7 @@ export default function Export({design,close,elapsed,now,suggestedName,rememberN
           </ol>
           <p>商店版需保持 Lively 后台运行。找不到屏保选项时，查看 <a target="_blank" rel="noopener noreferrer" href="https://github.com/lively-community/lively/wiki/Screen-Saver">Lively 官方设置指南 ↗</a>。使用 Wallpaper Engine 请导出「动态网页」。</p>
         </div>:mac?<div className="mac-instructions">
-          {macAvailable?<><strong>{result?'下一步 · 安装或更新到 1.5':'Mac 屏保 1.5 · 安装与更新'}</strong>
+          {macAvailable?<><strong>{result?'下一步 · 安装或更新到 1.6':'Mac 屏保 1.6 · 安装与更新'}</strong>
           <p>插件未经 Apple 公证。请先尝试打开，仅在信任来源时允许本插件。</p>
           <ol>
             <li>解压后双击 <b>Macintosh-Studio.saver</b>，按提示安装或替换旧版。</li>

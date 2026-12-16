@@ -1,5 +1,6 @@
 import { Bitmap, type Point } from './bitmap'
 import { period, easing, progressAt, type Design, type Layout } from './design'
+import { actionPhase } from './tracks'
 import { BY_ID } from './icons'
 import { pixelText, sizedText } from './typography'
 import type { Plane, Placement } from './compose'
@@ -14,10 +15,10 @@ const smooth=(x:number)=>clamp(x)**2*(3-2*clamp(x))
 const ease=(x:number)=>1-(1-clamp(x))**3
 const mix=(a:number,b:number,f:number)=>Math.round(a+(b-a)*f)
 
-export function tracking(d:Design,time:number,aspect:number,span:number){
+export function tracking(d:Design,time:number,aspect:number,span:number,travel?:number){
   const {layout}=d
   const phase=progressAt(actionTime(d,time)/20,easing(d))
-  const t=20*clamp(.5+(phase-.5)*(d.cameraSpeed??1))
+  const t=20*clamp(travel===undefined ? .5+(phase-.5)*(d.cameraSpeed??1) : progressAt(clamp(travel),easing(d)))
   // Aim at the active control, keeping the cursor on screen during its
   // stroke. Camera coordinates remain fractional, sprite coordinates don't.
   const k=t/20-.5
@@ -48,13 +49,21 @@ export function curtain(d:Design,time:number){
   return {progress,dx:vertical?0:direction,dy:vertical?direction:0}
 }
 
+export const insidePaper=([x,y]:Point)=>x>=47&&x<=206&&y>=31&&y<=126
+export const penCursor='url("data:image/svg+xml,'+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path fill="black" stroke="white" d="M1 23L3 16 17 2Q19 0 22 3Q24 5 22 7L8 21Z"/><path stroke="white" d="M3 16L8 21M15 4L20 9M5 16L15 6"/></svg>')+'") 1 22, crosshair'
+
 export type Gesture={start:Point;point:Point;down:boolean;target?:Placement;ink?:Bitmap;alternate?:boolean}
 export function gesture(layout:Layout,start:Point,target?:Placement,previous?:Gesture):Gesture|undefined {
   const [x,y]=start
   const g:Gesture={start,point:start,down:true,target}
   if(layout==='control')return x>=57&&x<=98&&y>=39&&y<=106?g:undefined
   if(layout==='write')return x>=50&&x<=201&&y>=60&&y<=155?g:undefined
-  if(layout==='paint' && x>=47&&x<=206&&y>=41&&y<=126){
+  if(layout==='paint' && x>=13&&x<=42&&y>=65&&y<=81){
+    g.ink=previous?.ink??new Bitmap(224,168)
+    return g
+  }
+  if(layout==='paint' && insidePaper(start)){
     g.ink=previous?.ink??new Bitmap(224,168)
     g.ink.circle(x,y,1,'ink',true)
     return g
@@ -65,8 +74,9 @@ export function gesture(layout:Layout,start:Point,target?:Placement,previous?:Ge
 
 export function dragGesture(g:Gesture,point:Point){
   if(g.ink){
-    const x=Math.max(47,Math.min(206,point[0])),y=Math.max(41,Math.min(126,point[1]))
-    brush(g.ink,g.point,[x,y])
+    const x=Math.max(47,Math.min(206,point[0])),y=Math.max(31,Math.min(126,point[1]))
+    if(insidePaper(g.point))brush(g.ink,g.point,[x,y])
+    else if(!insidePaper(point))return
     g.point=[x,y]
   }else g.point=point
 }
@@ -91,9 +101,12 @@ function cursor(b:Bitmap,x:number,y:number,kind:'arrow'|'text'|'cross'='arrow'){
   }
 }
 
-function volume(b:Bitmap,t:number,show:boolean,g?:Gesture){
+function volume(b:Bitmap,t:number,show:boolean,d:Design,g?:Gesture){
+  const start=d.volumeFrom===undefined?90:94-.51*d.volumeFrom
+  const end=d.volumeTo===undefined?50:94-.51*d.volumeTo
+  const amount=(ease((t-6)/1.3)+ease((t-9.5)/1.5))/2
   const level=g?Math.max(43,Math.min(94,g.point[1]-5)):
-    90-Math.round(20*ease((t-6)/1.3))-Math.round(20*ease((t-9.5)/1.5))
+    mix(start,end,amount)
   b.fill(60,41,35,65,'clear').fill(71,43,12,61,'check').rect(70,42,14,63)
   for(let i=0;i<6;i++)b.fill(61,47+i*10,6,1)
   const pressed=g?.down??((t>=5.7&&t<7.6)||(t>=9.2&&t<11.3))
@@ -134,9 +147,9 @@ function manuscript(b:Bitmap,d:Design,type:ReturnType<typeof sizedText>,t:number
   if(!g&&d.showCursor!==false&&d.selectText!==false&&t>10)cursor(b,to+Math.round(55*(1-ease((t-10)/2))),top+Math.round(first.length/2+28*(1-ease((t-10)/2))),'text')
 }
 
-function finder(b:Bitmap,items:Placement[],t:number,show:boolean,g?:Gesture){
-  const source=g?.target??items[3],bin=items[4]
-  if(!source||!bin||source.key!==items[3]?.key){
+function finder(b:Bitmap,items:Placement[],t:number,show:boolean,from:number,g?:Gesture){
+  const source=g?.target??items[from],bin=items[4]
+  if(!source||!bin||source.key!==items[from]?.key){
     if(g?.target)select(b,g.target)
     return
   }
@@ -169,7 +182,7 @@ function brush(b:Bitmap,[x,y]:Point,[u,v]:Point){
 }
 
 // A continuous pen stroke, sampled by distance rather than vertex count.
-const script:Point[]=[
+const hello:Point[]=[
   [58,95],[68,86],[79,68],[81,58],[79,54],[75,55],[71,62],[63,97],
   [71,83],[78,77],[83,78],[84,82],[81,93],[83,97],[88,96],[103,86],
   [106,80],[104,77],[99,77],[94,82],[92,90],[94,95],[99,97],[106,95],
@@ -178,26 +191,76 @@ const script:Point[]=[
   [129,90],[131,96],[136,97],[143,92],[151,80],[157,77],[163,78],[166,82],
   [165,89],[161,95],[155,97],[150,95],[148,90],[151,81],[156,77],[163,82],[169,85],[178,82],
 ]
-const distances=[0]
-for(let i=1;i<script.length;i++)distances.push(distances[i-1]+Math.hypot(script[i][0]-script[i-1][0],script[i][1]-script[i-1][1]))
+// Trace connected ink pixels in reading order. Pen-up travel is timed
+// separately so there is no line between distinct letters or strokes.
+function lettering(text:string):Point[][]{
+  if(text==='hello')return [hello]
+  const setting=sizedText(text,'classic','write',32,146,72)
+  if(!setting)return []
+  const paths:Point[][]=[]
+  let y=79-Math.floor(setting.height/2)
+  for(const line of setting.lines){
+    const width=line[0].length
+    const x=127-Math.floor(width/2)
+    const ink=new Set<number>()
+    for(let i=0;i<width;i++)for(let j=0;j<line.length;j++)if(line[j][i]==='#')ink.add(i+j*256)
+    while(ink.size){
+      let cell=ink.values().next().value!
+      const path:Point[]=[]
+      while(ink.delete(cell)){
+        path.push([x+cell%256,y+Math.floor(cell/256)])
+        const next=[256,1,-256,-1,257,255,-255,-257].find(step=>ink.has(cell+step))
+        if(next===undefined)break
+        cell+=next
+      }
+      paths.push(path)
+    }
+    y+=line.length+setting.gap
+  }
+  return paths
+}
 
-function paint(b:Bitmap,t:number,show:boolean,g?:Gesture){
+export function drawing(d:Design){
+  const paths=d.strokes?.length?d.strokes:lettering(d.paintText??'hello')
+  const thin=!d.strokes?.length&&d.paintText!==undefined&&d.paintText!=='hello'
+  const steps:{point:Point;distance:number;lift:boolean}[]=[]
+  let distance=0
+  for(const path of paths)for(const [i,point] of path.entries()){
+    const prev=steps.at(-1)?.point??point
+    const length=Math.hypot(prev[0]-point[0],prev[1]-point[1])
+    distance+=i?length:Math.max(1,Math.min(length,thin?3:18))
+    steps.push({point,distance,lift:i===0})
+  }
+  return {steps,distance,thin}
+}
+
+function paint(b:Bitmap,t:number,show:boolean,plan:ReturnType<typeof drawing>,g?:Gesture){
   reverse(b,13,t<4&&!g?83:65,29,17)
   if(g?.ink){
     for(let i=0;i<b.data.length;i++)b.data[i]|=g.ink.data[i]
     return
   }
-  const distance=distances.at(-1)!*clamp((t-5.5)/10)
-  let tip=script[0]
-  for(let i=1;i<script.length&&distance>distances[i-1];i++){
-    const f=clamp((distance-distances[i-1])/(distances[i]-distances[i-1]))
-    const end:Point=[mix(tip[0],script[i][0],f),mix(tip[1],script[i][1],f)]
-    brush(b,tip,end)
+  const distance=plan.distance*clamp((t-5.5)/10)
+  const start=plan.steps[0]?.point??[58,95]
+  let tip:Point=start,previous=0
+  for(const step of plan.steps){
+    if(distance<=previous)break
+    const f=clamp((distance-previous)/(step.distance-previous))
+    const end:Point=[mix(tip[0],step.point[0],f),mix(tip[1],step.point[1],f)]
+    if(!step.lift||f===1){
+      if(plan.thin)b.dot(...end)
+      else brush(b,step.lift?end:tip,end)
+    }
+    previous=step.distance
     tip=end
   }
   if(!show)return
-  if(t<5.5)cursor(b,mix(27,58,ease((t-4.2)/1.3)),mix(73,95,ease((t-4.2)/1.3))+Math.round(18*(1-ease((t-2)/1.8))))
-  else b.paste(BY_ID.pen.glyph,tip[0],tip[1]-BY_ID.pen.glyph.length+1)
+  if(t<5.5){
+    const slide=ease((t-4.2)/1.3)
+    tip=[mix(27,start[0],slide),mix(73,start[1],slide)+Math.round(18*(1-ease((t-2)/1.8)))]
+  }
+  if(insidePaper(tip))b.paste(BY_ID.pen.glyph,tip[0],tip[1]-BY_ID.pen.glyph.length+1)
+  else cursor(b,...tip)
 }
 
 // The original sheet stays immutable. Write one compact, unpadded scene
@@ -207,22 +270,24 @@ export function performanceLayer(d:Design,base:Plane){
   const original=map.data.slice()
   const b=new Bitmap(map.width,map.height,true)
   const type=d.layout==='write'?sizedText(d.text,d.letterFace,'write',d.fontSize??13):undefined
+  const plan=d.layout==='paint'?drawing(d):undefined
   const automatic=['write','paint','control','desktop'].includes(d.layout)
   let manual=false
   return (t:number,now:Date,g?:Gesture)=>{
     if(!automatic&&!g&&!manual)return false
     manual=!!g
     b.data.set(original)
+    t=actionPhase(d,t)
     const show=d.showCursor!==false
     const rate=d.actionRate??1
     // Center slow actions on their main gesture. Fast actions finish
     // early and hold their result instead of jumping back mid-shot.
     const step=rate===0?0:rate<1?10+(t-10)*rate:Math.min(20,2+Math.max(0,t-2)*rate)
     switch(d.layout){
-      case 'control':volume(b,step,show,g);break
+      case 'control':volume(b,step,show,d,g);break
       case 'write':manuscript(b,d,type,step,g);break
-      case 'desktop':finder(b,placements,step,show,g);break
-      case 'paint':paint(b,step,show,g);break
+      case 'desktop':finder(b,placements,step,show,d.dragFrom??3,g);break
+      case 'paint':paint(b,step,show,plan!,g);break
       case 'time':
         if(g?.alternate)b.fill(104,80,69,22,'clear').paste(pixelText(now.toLocaleDateString('en-US',{month:'short',day:'numeric'}),68,13),106,85)
         break

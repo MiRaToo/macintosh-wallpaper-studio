@@ -1,12 +1,13 @@
 import { locate, sceneSeconds } from './playlist'
-import { actionTime, curtain, dragGesture, gesture, type Gesture } from './story'
+import { actionTime, insidePaper, penCursor, curtain, dragGesture, gesture, type Gesture } from './story'
 import { playlist, shotLength } from './design'
 import { pose } from './actors'
 import { compose, hit, patternKey, type Plane } from './compose'
-import { camera, colors, pointOnPlane, topCamera, type TopView, type Camera, type RGB } from './camera'
+import { clipCamera, colors, pointOnPlane, topCamera, type TopView, type Camera, type RGB } from './camera'
 import { aspect, type Design } from './design'
 import { FRAGMENT, VERTEX } from './shaders'
-import { motionFrame, type Impulse } from './motion'
+import { clipMotion, resolveClips } from './tracks'
+import { type Impulse } from './motion'
 import { fields, movingPath, noise, type Fields } from './effectMath'
 
 type Shades = ReturnType<typeof colors>
@@ -199,26 +200,41 @@ export class Surface {
   private currentIndex=-1
   private lastPhase=0
   resetGesture(){
+    if(this.canvas.style.cursor.startsWith('url('))this.canvas.style.removeProperty('cursor')
     this.contact=undefined
     this.input=undefined
     this.tick=-1
   }
-  operate(e:PointerEvent){
+  private eventPoint(e:PointerEvent){
     const cam=this.current,layer=this.layer
-    if(!cam||!layer||!this.scene||!e.isPrimary)return false
-    const down=e.type==='pointerdown'
-    if(down?e.button!==0:e.pointerId!==this.contact)return false
+    if(!cam||!layer)return
     const box=this.canvas.getBoundingClientRect()
-    if(!box.width)return false
+    if(!box.width)return
     const dx=(e.clientX-box.left-box.width/2)/box.width
     const dy=(e.clientY-box.top-box.height/2)/box.width
     const p=pointOnPlane(cam,dx,dy)
     const wrap=(n:number,w:number)=>Math.floor(((n+w/2)%w+w)%w)
     const padding=layer.padding??0
     const point:[number,number]=[wrap(p.x+cam.x,layer.map.width),wrap(p.y+cam.y,layer.map.height)-padding]
+    return {point,dx,dy}
+  }
+  get pointer(){return this.currentPointer}
+  private currentPointer:Design['pointer']
+  operate(e:PointerEvent){
+    if(!this.scene||!e.isPrimary||this.pointer!=='operate')return false
+    const location=this.eventPoint(e)
+    if(!location)return false
+    const {point,dx,dy}=location
+    const down=e.type==='pointerdown'
+    const pen=this.scene.layout==='paint'&&insidePaper(point)
+    if(this.scene.layout==='paint'){
+      if(pen)this.canvas.style.setProperty('cursor',penCursor,'important')
+      else this.canvas.style.removeProperty('cursor')
+    }
+    if(down?e.button!==0:e.pointerId!==this.contact)return pen&&e.type==='pointermove'
     if(down){
       const target=this.pick(dx,dy)
-      if(target)target.top-=padding
+      if(target)target.top-=this.layer?.padding??0
       const g=gesture(this.scene.layout,point,target,this.input)
       if(!g)return false
       this.input=g
@@ -263,11 +279,15 @@ export class Surface {
       d=at.design
       seconds=sceneSeconds(d,at.local)
     }
-    const phase=d.script?actionTime(d,seconds):0
-    if(this.input&&(phase<this.lastPhase||this.currentIndex!==at.index||this.scene!==d||d.pointer!=='operate'||top))this.resetGesture()
+    const base=d
+    const fraction=frames?at.local/shotLength(d):actionTime(d,seconds)/20
+    if(!top)d=resolveClips(base,fraction)
+    const phase=d.script?fraction*20:0
+    if(this.scene&&(phase<this.lastPhase||this.currentIndex!==at.index||this.scene!==base||d.pointer!==this.currentPointer||top))this.resetGesture()
+    this.currentPointer=d.pointer??'ripple'
     this.lastPhase=phase
     this.currentIndex=at.index
-    this.scene=d.script&&!top?d:undefined
+    this.scene=d.script&&!top?base:undefined
     const ratio=top?aspect(d.ratio):width/height
     if(top&&d.script)d={...d,script:false}
     const t=top?0:seconds
@@ -290,11 +310,11 @@ export class Surface {
     const {canvas}=this
     if (canvas.width !== width) canvas.width = width
     if (canvas.height !== height) canvas.height = height
-    this.frame=camera(d,this.layer,seconds,ratio)
+    this.frame=clipCamera(top?d:base,this.layer,seconds,ratio,fraction)
     if(this.engine instanceof ClassicRenderer)this.frame.tilt=0
     this.current=top?topCamera(d.layout,this.layer,this.frame,width/height,top,ratio):this.frame
-    const ramp=!top&&(frames||d.script||d.move==='track')?curtain(d,seconds):undefined
-    const fx=fields(top?undefined:motionFrame(d,seconds,interaction),ramp)
+    const ramp=!top&&(frames||d.cuts?.length||d.script||d.move==='track')?curtain(d,seconds):undefined
+    const fx=fields(top?undefined:clipMotion(d,seconds,fraction,interaction),ramp)
     this.engine.paint(top?{...d,relief:0}:d,this.layer,this.current,paper(d,seconds,frames,at.index,at.local),fx)
   }
   pick(dx:number,dy:number){

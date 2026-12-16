@@ -22,6 +22,8 @@ Open **单幕预设 → 互动** to play any of the six interactive scenes separ
 
 Use **播放** for typing, selection, pointer gestures, and animated speaker patterns. The speaker follows an animation cycle without sampling audio. HTML retains live interaction. Video renders the automatic choreography.
 
+Use the ruler and **分割** (Split) to edit individual clips for camera movement, speed, effects, and pointer interaction. Drag boundaries to retime clips. Open **场景动作** (Scene Action) to customize text, draw a path for replay, or set volume and drag targets.
+
 ## Save your work
 
 Open **导出壁纸** (Export Wallpaper) and choose a format.

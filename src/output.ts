@@ -86,7 +86,7 @@ async function renderFile(surface:Surface,job:ExportJob,signal:AbortSignal,progr
   const stream = new CanvasSource(surface.canvas,{codec,bitrate,keyFrameInterval:2})
   // Fit sprite repeats to one camera orbit only in encoded loops.
   const loop=cameraLoop(design)
-  const timed=playlist(design)||design.script||design.move==='track'
+  const timed=playlist(design)||design.cuts?.length||design.script||design.move==='track'
   const movie=timed?design:{...design,shot:shotLength(design)/(design.cameraSpeed||1),
     cameraSpeed:design.cameraSpeed===0?0:1,cameraOffset:cameraProgress(design,elapsed),...movieCamera(design,elapsed)}
   const count=Math.max(1,Math.round(duration*fps))

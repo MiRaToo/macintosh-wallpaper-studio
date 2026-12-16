@@ -3,15 +3,17 @@ import { ArrowLeft, ArrowRight, Copy, Plus, Trash2, Clapperboard } from 'lucide-
 import { activeIds, period, playlist, shotLength, type Design } from '../art/design'
 import { asScene, catalog, classicSequence, sceneName, scenePreset } from '../art/playlist'
 import { Modal, Range, Still } from './parts'
+import ClipEditor, { type Transport } from './ClipEditor'
 import Gallery from './Gallery'
 import type { Saved } from '../state'
 
 type Props={
+  transport:Transport;
   onPicking:(picking:boolean)=>void; program:Design; index:number; saved:Saved[]; select:(n:number)=>void
   update:(frames:Design[],index:number,group?:string)=>void
   solo:()=>void; selectPreset:(n:number)=>void
 }
-export default function Sequence({onPicking,program,index,saved,select,update,solo,selectPreset}:Props){
+export default function Sequence({transport,onPicking,program,index,saved,select,update,solo,selectPreset}:Props){
   const [picker,setPicker]=useState<'add'|'replace'|null>(null)
   function show(value:typeof picker){
     onPicking(!!value)
@@ -78,7 +80,7 @@ export default function Sequence({onPicking,program,index,saved,select,update,so
             onClick={()=>update(frames.filter((_,i)=>i!==index),Math.min(frames.length-2,index))}><Trash2/></button>
         </div>
       </div>
-      <p className="element-note">点选一幕调整画面、镜头和动作。← → 切换场景，收藏和导出会保留完整编排。</p>
+      <ClipEditor {...transport} program={program} frame={active}/>
       {picker&&<Modal title={picker==='add'?'添加到末尾':'替换第 '+(index+1)+' 幕'} open close={()=>show(null)} className="collection-modal">
         <div className="dialog-scroll scene-picker">
           {[...catalog.map(i=>({design:scenePreset(i,program.ratio),name:''})),...saved.filter(s=>!playlist(s.design))].map(({design,name},i)=>

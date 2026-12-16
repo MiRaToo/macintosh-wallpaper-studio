@@ -1,4 +1,5 @@
 import { cameraPosition, flowing, cameraProgress, easing, progressAt, PALETTES, period, type Design, type Layout, type Palette } from './design'
+import { lensTravel, resolveClips } from './tracks'
 import { tracking } from './story'
 import { type Plane } from './compose'
 
@@ -118,6 +119,15 @@ export function camera(d: Design, plane: Plane, time: number, aspect: number) {
   return { span, cos:Math.cos(rad), sin:Math.sin(rad), x,y, squash:.805, tilt:.135 }
 }
 export type Camera = ReturnType<typeof camera>
+
+export function clipCamera(base:Design,plane:Plane,seconds:number,ratio:number,fraction:number):Camera{
+  const d=resolveClips(base,fraction)
+  if(!base.cuts?.some(c=>c.lane==='cameraSpeed'))return camera(d,plane,seconds,ratio)
+  const start=base.cameraSpeed??1
+  const travel=lensTravel(base,fraction)
+  if(d.move==='track')return tracking(d,seconds,ratio,plane.span,.5-start/2+travel)
+  return camera({...d,cameraSpeed:1},plane,(start/2+travel)*period(d),ratio)
+}
 
 export function pointOnPlane(cam: Camera, dx: number, dy: number) {
   const perspective = cam.span/(1 + dy*cam.tilt)

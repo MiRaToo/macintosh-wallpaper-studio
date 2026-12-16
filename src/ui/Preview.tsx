@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject, type CSSProperties } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Check, ChevronDown, Expand, Gauge, Grid2X2, Heart, Maximize, Minimize, Monitor, Pause, Play, Plus, Smartphone, Square } from 'lucide-react'
+import { resolveClips } from '../art/tracks'
+import { actionTime } from '../art/story'
 import { locate, sceneName, seekScene } from '../art/playlist'
-import { playlist, activeIds, aspect, LAYOUTS, cameraLoop, cameraProgress, cameraPosition, flowing, wrap, POSITIONS, RATIOS, tourLayouts, type Design, type Ratio } from '../art/design'
+import { playlist, shotLength, activeIds, aspect, LAYOUTS, cameraLoop, cameraProgress, cameraPosition, flowing, wrap, POSITIONS, RATIOS, tourLayouts, type Design, type Ratio } from '../art/design'
 import { Surface } from '../art/surface'
 import { boardDimensions, frameCorners, homeView, pointOnPlane, zoomView, type Camera } from '../art/camera'
 import { type Edit } from '../state'
@@ -12,7 +14,7 @@ import { MotionControls, type MotionChange } from './MotionControls'
 import TopBar from './TopBar'
 
 type Props={
-  program:Design; onScene:(index:number)=>void; design:Design; edit:Edit; motion:MotionChange; playing:boolean; active:boolean; toggle:()=>void
+  seekVersion:number; onSegment:(segment:Design)=>void; program:Design; onScene:(index:number)=>void; design:Design; edit:Edit; motion:MotionChange; playing:boolean; active:boolean; toggle:()=>void
   elapsed:RefObject<number>; liked:boolean; like:()=>void
   editIcon:(id?:string)=>void
   topView:boolean; setTopView:(v:boolean)=>void
@@ -43,7 +45,7 @@ function Timeline({design,elapsed,paint}:Pick<Props,'design'|'elapsed'>&{paint:(
   const [,refresh]=useState(0)
   const loop=cameraLoop(design)
   const frames=playlist(design)
-  const still=!!frames||!!design.script||design.move==='track'||design.cameraSpeed===0
+  const still=!!frames||!!design.cuts?.length||!!design.script||design.move==='track'||design.cameraSpeed===0
   const fraction=still?(elapsed.current/loop)%1:cameraProgress(design,elapsed.current)
   const position=Math.round(fraction*6000)
   const seconds=Math.round(fraction*loop)
@@ -80,7 +82,7 @@ function Timeline({design,elapsed,paint}:Pick<Props,'design'|'elapsed'>&{paint:(
   </div>
 }
 
-export default function Preview({program,onScene,design,edit,motion,playing,active,toggle,elapsed,liked,like,editIcon,topView,setTopView}:Props) {
+export default function Preview({program,seekVersion,onSegment,onScene,design,edit,motion,playing,active,toggle,elapsed,liked,like,editIcon,topView,setTopView}:Props) {
   const cover = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine=useRef<Surface|null>(null)
@@ -146,7 +148,7 @@ export default function Preview({program,onScene,design,edit,motion,playing,acti
     const change=()=>{if(!document.fullscreenElement && fullRef.current) exit()}
     const key=(e:KeyboardEvent)=>{
       if(e.key==='Escape' && fullRef.current) return exit()
-      if(e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)return
+      if(e.defaultPrevented||e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement)return
       if(e.repeat || e.metaKey || e.ctrlKey || e.altKey || !active ||
          (e.target instanceof HTMLInputElement&&e.target.type!=='range') || document.querySelector('[role=dialog]'))return
       if(!topView && ['BracketLeft','BracketRight','Digit0'].includes(e.code)){
@@ -220,16 +222,22 @@ export default function Preview({program,onScene,design,edit,motion,playing,acti
     latestView.current=view
     if(outline.current && !drag.current)outline.current.hidden=true
     repaint.current?.()
-  },[shown,design,view,topView])
+  },[shown,design,view,topView,seekVersion])
   useLayoutEffect(()=>{
     const c=canvas.current!
     const surface=engine.current ??= new Surface(c)
+    let clip:Design|undefined
     let last=0, request=0, width=0,height=0,scene=-1
     const render=()=>{
       const d=latest.current
-      if(!topView&&playlist(d)){
-        const index=locate(d,elapsed.current).index
-        if(scene!==index){scene=index;onScene(index)}
+      if(!topView){
+        const at=locate(d,elapsed.current)
+        if(scene!==at.index){scene=at.index;onScene(scene)}
+        if(at.design.cuts?.length){
+          const point=playlist(d)?at.local/shotLength(at.design):actionTime(d,elapsed.current)/20
+          const segment=resolveClips(at.design,point)
+          if(clip!==segment){clip=segment;onSegment(segment)}
+        }else clip=undefined
       }
       surface.draw(d,width,height,editingTour?0:elapsed.current,undefined,topView?{...latestView.current,guide}:undefined,
         playing&&active&&!topView&&!drag.current?pulse.sample():undefined)
@@ -264,8 +272,8 @@ export default function Preview({program,onScene,design,edit,motion,playing,acti
     function step(t:number){
       if (topView || !playing || !active || document.hidden) return
       const delta=last ? Math.min(t-last,100) : 0
-      const typing=playlist(latest.current)&&document.activeElement?.matches('.editor .text-field,.editor .numeric input,.scene-options .numeric input')
-      if (!drag.current && !typing) {
+      const typing=playlist(latest.current)&&document.activeElement?.matches('.text-field,.numeric input')
+      if (!drag.current && !typing && !document.querySelector('.stroke-editor')) {
         elapsed.current+=delta/1000
         render()
       }
@@ -294,7 +302,7 @@ export default function Preview({program,onScene,design,edit,motion,playing,acti
   },[playing,active,elapsed,large,topView,guide,editingTour])
 
   function targetAt(e:ReactPointerEvent<HTMLCanvasElement>) {
-    if(shown.move==='tour' || (!topView&&design.pointer==='operate'&&playing) || large || e.shiftKey)return
+    if(shown.move==='tour' || (!topView&&engine.current?.pointer==='operate'&&playing) || large || e.shiftKey)return
     const b=e.currentTarget.getBoundingClientRect()
     return engine.current?.pick((e.clientX-b.left-b.width/2)/b.width,(e.clientY-b.top-b.height/2)/b.width)
   }
@@ -311,10 +319,10 @@ export default function Preview({program,onScene,design,edit,motion,playing,acti
     box.style.height=item.h*scale+'px'
   }
   function operate(e:ReactPointerEvent<HTMLCanvasElement>){
-    return !topView && playing && active && design.pointer==='operate' && !(e.type==='pointerdown'&&e.shiftKey) && engine.current?.operate(e.nativeEvent)
+    return !topView && playing && active && engine.current?.pointer==='operate' && !(e.type==='pointerdown'&&e.shiftKey) && engine.current?.operate(e.nativeEvent)
   }
   function reactTo(e:ReactPointerEvent<HTMLCanvasElement>){
-    if(!topView && playing && active && design.pointer!=='off' && design.pointer!=='operate')pulse.touch(e.nativeEvent,e.currentTarget)
+    if(!topView && playing && active && engine.current?.pointer!=='off' && engine.current?.pointer!=='operate')pulse.touch(e.nativeEvent,e.currentTarget)
   }
   function begin(e:ReactPointerEvent<HTMLCanvasElement>) {
     if(operate(e))return
@@ -374,7 +382,7 @@ export default function Preview({program,onScene,design,edit,motion,playing,acti
     <div className="viewport">
       <div className="paper">
       <canvas ref={canvas} aria-label={topView?'顶视图，'+topHint:'动态壁纸预览，拖动可调整取景'} role="img"
-        title={large?undefined:topView?topHint:design.pointer==='operate'?'点按或拖动场景，按 T 编辑图案':canMove?'点按图案查看设置，拖动图案调整位置，拖动空白处调整取景':
+        title={large?undefined:topView?topHint:engine.current?.pointer==='operate'?'点按或拖动场景，按 T 编辑图案':canMove?'点按图案查看设置，拖动图案调整位置，拖动空白处调整取景':
           design.move==='tour'?'拖动调整取景':'点按图案查看设置或替换，拖动调整取景'}
         onPointerDown={begin} onPointerMove={pan} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
         onPointerLeave={()=>{if(!drag.current)highlight()}} onDoubleClick={topView?undefined:enlarge}/>
@@ -404,7 +412,7 @@ export default function Preview({program,onScene,design,edit,motion,playing,acti
           <Grid2X2 size={16}/>顶视编辑
         </button>}
       </div>
-      {!playing && !large && <Timeline key={revision} design={program} elapsed={elapsed} paint={()=>repaint.current?.()}/>}
+      {!playing && !large && !playlist(program) && <Timeline key={revision} design={program} elapsed={elapsed} paint={()=>repaint.current?.()}/>}
       <div className="control-set">
         <button className={'glass'+(liked?' liked':'')} onClick={like} aria-label={liked?'取消收藏':'收藏壁纸'} title={liked?'取消收藏':'收藏壁纸'} aria-pressed={liked}>
           <Heart fill={liked?'currentColor':'none'} size={19}/>

@@ -29,7 +29,7 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
     }
     edit({layout:design.layout,ids:[...ids,...design.ids.slice(ids.length)],seed:1+Math.floor(Math.random()*1e7),offsets:{},x:0,y:0})
   }
-  return <Popup label="图案布局" className="small-link" trigger={<>{LAYOUTS[design.layout]}<ChevronDown size={14}/></>}>
+  return <Popup label="预设" className="small-link" trigger={<>{LAYOUTS[design.layout]}<ChevronDown size={14}/></>}>
     <div className="choice-list">
       {Object.entries(LAYOUTS).map(([key,name])=><Popover.Close key={key} className="choice"
         onClick={()=>edit({layout:key as Layout,positionCount:key===design.layout?design.positionCount:undefined,x:0,y:0})}>
@@ -135,7 +135,7 @@ export default function Editor({design:d,edit,reset,randomize,palette,library,mo
     </section>
     <div className="rule"/>
     <section className="adjustments">
-      <div className="row"><h3>构图</h3><LayoutControl design={d} edit={edit}/></div>
+      <div className="row"><h3>预设</h3><LayoutControl design={d} edit={edit}/></div>
       {icons.length>0&&<>
       <Range label="图案大小" min={55} max={175} value={d.size} unit="%" change={size=>edit({size},'size')}/>
       {(!plain||icons.length>1)&&<Range label={special ? '图案位置' : '排列密度'} min={10} max={100} value={d.density} unit="%" change={density=>edit({density},'density')}/>}

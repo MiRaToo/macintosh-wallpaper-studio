@@ -1,7 +1,9 @@
+import { editAt, resolveClips } from './art/tracks'
+import { actionTime } from './art/story'
 import { upgrade, locate, sceneSeconds, seekScene } from './art/playlist'
 // Bundled independently for the offline wallpaper and screen saver.
 // Controls change only this playback session. The embedded artwork stays intact.
-import { cameraChange, playlist, preset, validDesign, type Design } from './art/design'
+import { cameraChange, playlist, shotLength, preset, validDesign, type Design } from './art/design'
 import { PointerPulse, changeSpeed, nextSweep, stepSpeed } from './art/motion'
 import { Surface } from './art/surface'
 
@@ -29,19 +31,26 @@ const fullscreen=document.getElementById('fullscreen')!
 const saver=document.body.hasAttribute('data-screensaver') || location.hash==='#screensaver' || 'wallpaperRegisterAudioListener' in window || 'wallpaperPropertyListener' in window || 'livelyPropertyListener' in window
 let width=1,height=1,active=true,time=config.elapsed,frame=0,last=0
 
-let current=-1
+let current=-1,visible:Design|undefined
+function fraction(){
+  const at=locate(design,time)
+  return playlist(design)?at.local/shotLength(at.design):actionTime(design,time)/20
+}
 function patchScene(patch:Partial<Design>){
   const frames=playlist(design)
-  design=frames?{...design,sequence:frames.map((f,i)=>i===current?{...f,...patch}:f)}:{...design,...patch}
+  const f=fraction()
+  design=frames?{...design,sequence:frames.map((frame,i)=>i===current?editAt(frame,f,patch):frame)}:editAt(design,f,patch)
 }
 function paint(){
   const at=locate(design,time)
-  if(current!==at.index){
+  const scene=resolveClips(at.design,fraction())
+  if(current!==at.index||visible!==scene){
+    visible=scene
     current=at.index
-    lens.value=String(at.design.cameraSpeed??1)
+    lens.value=String(scene.cameraSpeed??1)
     showLens()
-    pointer.value=at.design.pointer??'ripple'
-    effect.value=at.design.effect??'dissolve'
+    pointer.value=scene.pointer??'ripple'
+    effect.value=scene.effect??'dissolve'
     pulse.reset()
   }
   engine.draw(design,width,height,time,undefined,undefined,active?pulse.sample():undefined)
@@ -130,7 +139,7 @@ showLens()
 lens.addEventListener('input',()=>{
   const at=locate(design,time)
   const local=playlist(design)?sceneSeconds(at.design,at.local):time
-  patchScene(cameraChange(at.design,local,lens.valueAsNumber))
+  patchScene(at.design.cuts?.some(c=>c.lane==='cameraSpeed')?{cameraSpeed:lens.valueAsNumber}:cameraChange(at.design,local,lens.valueAsNumber))
   if(!active)paint()
   showLens()
   wake()
@@ -153,7 +162,7 @@ pointer.addEventListener('change',()=>{
 effect.addEventListener('change',()=>{
   patchScene({effect:effect.value as Design['effect']})
   if(effect.value!=='off'){
-    if(!playlist(design))time=nextSweep(design,time)
+    if(!playlist(design)&&!design.cuts?.some(c=>c.lane==='effect'))time=nextSweep(design,time)
     if(!active)toggle()
   }else if(!active)paint()
   wake()
