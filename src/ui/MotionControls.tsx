@@ -59,7 +59,7 @@ function Pace({design:d,change}:Settings){
   return <details className="pace">
     <summary>时长与速度曲线<ChevronDown size={15}/></summary>
     <div className="pace-body">
-      <Range label={d.move==='tour'?'每幕时长':flowing(d)?'每段时长':'单圈时长'} min={10} max={90} value={shotLength(d)} unit=" 秒" change={shot=>change({shot})}/>
+      <Range label={d.move==='tour'?'每幕时长':flowing(d)?'每段时长':'单圈时长'} min={1} max={600} step={.1} value={shotLength(d)} unit=" 秒" change={shot=>change({shot})}/>
       <small>时长按镜头与全局均为 1× 计算。</small>
       <svg viewBox="-5 0 250 76" className="pace-plot" aria-label="时间与镜头进度">
         <path d="M0 6H240V70H0Z M60 6V70M120 6V70M180 6V70M0 38H240" stroke="#e1e1e7" fill="none"/>
@@ -112,17 +112,18 @@ export function Lens({design:d,change}:Settings){
   </>
 }
 
-export function Playback({design:d,change}:Settings){
+export function Playback({design:d,change,section='all'}:Settings & {section?:'all'|'effect'|'pointer'|'action'|'speed'}){
+  const all=section==='all'
   const effect=d.effect??'dissolve',pointer=d.pointer??'ripple'
   return <>
-    <div className="motion-group">
+    {(all||section==='speed')&&<div className="motion-group">
       <Range min={.25} max={4} step={.25} value={d.speed} label="全局播放倍速" unit="×" change={speed=>change({speed})}
         action={<button className="speed-reset" title="恢复原速 (0)" onClick={()=>change({speed:1})}>原速</button>}/>
       <small>同时调整镜头、动作和特效，本机时钟保持实时。</small>
-    </div>
-    <SceneActions design={d} change={change}/>
-    <div className="soft-line"/>
-    <div className="motion-group">
+    </div>}
+    {(all||section==='action')&&<SceneActions design={d} change={change}/>}
+    {all&&<div className="soft-line"/>}
+    {(all||section==='effect')&&<div className="motion-group">
       <div className="row"><h4>画面特效</h4>
         <button disabled={effect==='off'} className="small-link" onClick={()=>change({},true)}><RotateCw size={13}/>试播</button>
       </div>
@@ -130,16 +131,17 @@ export function Playback({design:d,change}:Settings){
         {(Object.keys(EFFECTS) as (keyof typeof EFFECTS)[]).map(f=><button key={f} aria-pressed={effect===f}
           onClick={()=>change({effect:f},f!=='off')}>{EFFECTS[f]}</button>)}
       </div>
-    </div>
-    <div className="motion-group">
+    </div>}
+    {(all||section==='pointer')&&<div className="motion-group">
       <h4>鼠标互动</h4>
       <div className="binary" role="group" aria-label="鼠标互动">
         {(Object.keys(POINTERS) as (keyof typeof POINTERS)[]).filter(p=>p!=='operate'||d.move!=='tour').map(p=><button key={p} aria-pressed={pointer===p}
           onClick={()=>change(p==='operate'?{pointer:p,script:true}:{pointer:p})}>{POINTERS[p]}</button>)}
       </div>
-    </div>
-    <div className="row"><h4>光谱循环</h4><Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>change({spectrum})}/></div>
-    {(actors.some(id=>available(d,id))||activeIds(d).includes('digital'))&&<>
+      <small>在播放中移动或点按画面。「操作场景」支持拖动音量、选字、拖放、手绘和点击时钟。</small>
+    </div>}
+    {(all||section==='effect')&&<div className="row"><h4>光谱循环</h4><Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>change({spectrum})}/></div>}
+    {(all||section==='action')&&(actors.some(id=>available(d,id))||activeIds(d).includes('digital'))&&<>
       <div className="soft-line"/>
       <Elements design={d} change={change}/>
     </>}

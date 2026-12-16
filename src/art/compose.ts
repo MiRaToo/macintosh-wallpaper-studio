@@ -584,7 +584,7 @@ export function patternKey(d: Design, now: Date, seconds: number, ratio=aspect(d
   let key=designKeys.get(d)
   if(!key) {
     const ids=activeIds(d)
-    key=JSON.stringify([d.layout,ids,d.seed,d.density,hasText(d)?[d.text,d.letterFace,d.fontSize]:'',d.move==='tour',d.script,d.actionRate,d.actionIn,d.actionOut,d.paintText,d.strokes,d.volumeFrom,d.volumeTo,d.dragFrom,d.selectText,d.showCursor,d.actors,d.volumeStyle,d.offsets,d.slots,
+    key=JSON.stringify([d.layout,ids,d.seed,d.density,hasText(d)?[d.text,d.letterFace,d.fontSize]:'',d.move==='tour',d.script,d.actionRate,d.autoAction,d.actionRepeat,d.actionIn,d.actionOut,d.paintText,d.strokes,d.volumeFrom,d.volumeTo,d.dragFrom,d.selectText,d.showCursor,d.actors,d.volumeStyle,d.offsets,d.slots,
       d.custom.filter(c=>ids.includes(c.id)).map(c=>[c.id,c.glyph,c.lettering])])
     designKeys.set(d,key)
   }

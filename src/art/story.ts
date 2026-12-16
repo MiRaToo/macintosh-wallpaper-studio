@@ -278,8 +278,8 @@ export function performanceLayer(d:Design,base:Plane){
     manual=!!g
     b.data.set(original)
     t=actionPhase(d,t)
-    const show=d.showCursor!==false
-    const rate=d.actionRate??1
+    const show=d.autoAction!==false&&d.showCursor!==false
+    const rate=d.autoAction===false?0:d.actionRate??1
     // Center slow actions on their main gesture. Fast actions finish
     // early and hold their result instead of jumping back mid-shot.
     const step=rate===0?0:rate<1?10+(t-10)*rate:Math.min(20,2+Math.max(0,t-2)*rate)

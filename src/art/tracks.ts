@@ -94,5 +94,9 @@ export function clipMotion(d:Design,time:number,fraction:number,interaction?:Imp
 
 export function actionPhase(d:Design,t:number){
   const from=d.actionIn??0,to=d.actionOut??1
-  return 20*Math.min(1,Math.max(0,(t/20-from)/(to-from)))
+  // The renderer uses a normalized score, not a fixed 20-second timer.
+  const progress=(t/20-from)/(to-from)
+  if(progress<=0||d.autoAction===false)return 0
+  if(progress>=1)return 20
+  return 20*(progress*(d.actionRepeat??1)%1)
 }

@@ -1,3 +1,4 @@
+import { atJoin } from './timeline'
 import { locate, sceneSeconds } from './playlist'
 import { actionTime, insidePaper, penCursor, curtain, dragGesture, gesture, type Gesture } from './story'
 import { playlist, shotLength } from './design'
@@ -14,15 +15,13 @@ type Shades = ReturnType<typeof colors>
 
 // Fade the paper to the same midpoint color on either side of a cut.
 // Use the neighbor's boundary color, even when it cycles its palette.
-function paper(d:Design,t:number,frames:Design[]|undefined,index:number,local:number){
+function paper(d:Design,t:number,frames:Design[]|undefined,cut:ReturnType<typeof atJoin>){
   const shades=colors(d,t)
   if(!frames||frames.length<2)return shades
-  const length=shotLength(d)
-  const distance=Math.min(local,length-local)
-  if(distance>=1)return shades
-  const other=frames[(index+(local<1?-1:1)+frames.length)%frames.length]
+  if(!cut)return shades
+  const other=frames[cut.other]
   const neighbor=colors(other,shotLength(other)/other.speed/2)
-  const weight=.5*(1-distance)**2
+  const weight=cut.weight
   for(const k of ['ink','light','base'] as const){
     shades[k]=shades[k].map((c,i)=>c+(neighbor[k][i]-c)*weight) as RGB
   }
@@ -299,9 +298,12 @@ export class Surface {
     }
     let changed=this.key!==key
     if(this.layer.perform){
-      const tick=Math.floor(phase*24)
+      // Quantize real shot time, so a two-minute action has 2,880
+      // updates instead of stretching the original 480 samples.
+      const samples=Math.max(480,Math.ceil(shotLength(d)*24))
+      const tick=Math.floor(fraction*samples)
       if(tick!==this.tick){
-        changed=this.layer.perform(tick/24,stamp,this.input)||changed
+        changed=this.layer.perform(tick*20/samples,stamp,this.input)||changed
         this.tick=tick
       }
     }
@@ -313,9 +315,12 @@ export class Surface {
     this.frame=clipCamera(top?d:base,this.layer,seconds,ratio,fraction)
     if(this.engine instanceof ClassicRenderer)this.frame.tilt=0
     this.current=top?topCamera(d.layout,this.layer,this.frame,width/height,top,ratio):this.frame
-    const ramp=!top&&(frames||d.cuts?.length||d.script||d.move==='track')?curtain(d,seconds):undefined
+    const cut=frames&&!top?atJoin(frames,at.index,at.local):undefined
+    const ramp=frames?cut?.ramp:!top&&(d.cuts?.length||d.script||d.move==='track')?curtain(d,seconds):undefined
     const fx=fields(top?undefined:clipMotion(d,seconds,fraction,interaction),ramp)
-    this.engine.paint(top?{...d,relief:0}:d,this.layer,this.current,paper(d,seconds,frames,at.index,at.local),fx)
+    const alpha=cut?.opacity??1
+    const finish=top?{...d,relief:0}:alpha<1?{...d,relief:d.relief*alpha,strength:d.strength*alpha}:d
+    this.engine.paint(finish,this.layer,this.current,paper(d,seconds,frames,cut),fx)
   }
   pick(dx:number,dy:number){
     if(!this.current||!this.layer?.placements)return

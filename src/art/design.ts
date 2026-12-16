@@ -1,3 +1,4 @@
+import { transitions, type Transition } from './timeline'
 import { validCuts, type Cut } from './tracks'
 import type { SceneEffect, PointerEffect } from './motion'
 import type { LetterFace } from './typefaces'
@@ -79,6 +80,10 @@ export type Design = {
   sequence?:Design[]
   solo?:boolean
   cuts?:Cut[]
+  transition?:Transition
+  transitionSeconds?:number
+  actionRepeat?:number
+  autoAction?:boolean
   actionIn?:number
   actionOut?:number
   paintText?:string
@@ -301,6 +306,10 @@ export function validDesign(value: unknown): value is Design {
   if (!value || typeof value !== 'object') return false
   const d = value as Design
   const between=(n:number,min:number,max:number)=>Number.isFinite(n)&&n>=min&&n<=max
+  if((d.transition!==undefined&&(typeof d.transition!=='string'||!Object.hasOwn(transitions,d.transition)))||
+     (d.transitionSeconds!==undefined&&!between(d.transitionSeconds,.1,600))||
+     (d.actionRepeat!==undefined&&(!Number.isInteger(d.actionRepeat)||!between(d.actionRepeat,1,100)))||
+     (d.autoAction!==undefined&&typeof d.autoAction!=='boolean'))return false
   if(d.cuts!==undefined&&(!validCuts(d.cuts)||d.move==='tour'))return false
   if(!between(d.actionIn===undefined?0:d.actionIn,0,1)||!between(d.actionOut===undefined?1:d.actionOut,0,1)||
     (d.actionIn??0)>=(d.actionOut??1))return false
@@ -323,7 +332,7 @@ export function validDesign(value: unknown): value is Design {
     (d.watchMode!==undefined && d.watchMode!=='local' && d.watchMode!=='spin'))return false
   if(d.actors!==undefined && (!d.actors || typeof d.actors!=='object' || Array.isArray(d.actors) ||
     !Object.entries(d.actors).every(([key,n])=>actors.includes(key as Actor) && between(n,0,4) && (key!=='clock'||n===0||n===1))))return false
-  if((d.shot!==undefined && !between(d.shot,10,90)) || (d.ease!==undefined && !between(d.ease,0,100)))return false
+  if((d.shot!==undefined && !between(d.shot,1,600)) || (d.ease!==undefined && !between(d.ease,0,100)))return false
   if(![d.x,d.y].every(n=>between(n,-1e7,1e7)) || !Number.isSafeInteger(d.seed) ||
     !Number.isInteger(d.preset) || !between(d.preset,-1,PRESETS.length-1) ||
     (d.effect!==undefined && !['off','dissolve','wave'].includes(d.effect)) ||

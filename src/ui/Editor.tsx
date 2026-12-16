@@ -1,6 +1,10 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import { join, schedule, transitions, type Focus, type Transition } from '../art/timeline'
+import { clipAt, type Lane } from '../art/tracks'
+import { sceneName } from '../art/playlist'
+import { actionName } from './SceneActions'
 import { SlidersHorizontal, ChevronDown, ChevronRight, Plus, RotateCcw, Shuffle, Check, Pencil } from 'lucide-react'
-import { activeIds, elementOptions, hasText, LAYOUTS, PALETTES, selectedIcons, type Design, type Layout } from '../art/design'
+import { shotLength, activeIds, elementOptions, hasText, LAYOUTS, PALETTES, selectedIcons, type Design, type Layout } from '../art/design'
 import { pixelText } from '../art/typography'
 import { Pixel, Range, Popup, FontSize } from './parts'
 import { type Edit } from '../state'
@@ -10,6 +14,7 @@ import { Lens, Playback, type MotionChange } from './MotionControls'
 import { Popover } from '@base-ui/react/popover'
 
 type Props={
+  focus:Focus;inspect:(key:Focus)=>void;frames?:Design[];index:number;previewJoin:()=>void;fraction:number
   design:Design; edit:Edit; reset:()=>void; randomize:()=>void
   palette:()=>void; library:(id?:string,dynamic?:boolean)=>void; motion:MotionChange
 }
@@ -46,8 +51,18 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
   </Popup>
 }
 
-export default function Editor({design:d,edit,reset,randomize,palette,library,motion}:Props) {
-  const [page,choose]=useState(0)
+export default function Editor({focus,inspect,frames,index,previewJoin,fraction,design:d,edit,reset,randomize,palette,library,motion}:Props) {
+  const panels={preset:'画面',move:'镜头',action:'动作',pointer:'互动',effect:'特效',transition:'转场'}
+  const panel=focus==='cameraSpeed'?'move':focus
+  const aside=useRef<HTMLElement>(null)
+  useLayoutEffect(()=>{if(aside.current)aside.current.scrollTop=0},[panel,index])
+  const current=frames?.[index]
+  const length=shotLength(d)
+  const boundary=frames&&join(frames,index)
+  const offset=frames?schedule(frames).spans[index].start:0
+  const cut=current&&['move','cameraSpeed','effect','pointer'].includes(focus)?clipAt(current,focus as Lane,fraction):null
+  const from=(d.actionIn??0)*length,to=(d.actionOut??1)*length
+  const label=(t:number)=>Number(t.toFixed(2))+' 秒'
   const icons=selectedIcons(d)
   const o=elementOptions(d.layout,icons.length)
   const plain=d.layout==='plain'
@@ -59,15 +74,17 @@ export default function Editor({design:d,edit,reset,randomize,palette,library,mo
     d.layout==='time'?'点按角标查看设置或替换，时间跟随本机。':
     o.canRemove?'点按图案查看设置、替换或移除配图。':'位置固定，点按图案查看设置或替换。'
   const activeColor=PALETTES.findIndex(p=>p.name===d.palette.name)
-  return <aside className="editor" aria-label="自定义壁纸">
+  return <aside ref={aside} className="editor" aria-label="自定义壁纸">
     <div className="row editor-heading">
-      <h2>自定义</h2>
+      <h2>{current?(index+1)+' · '+sceneName(current):'自定义'}</h2>
       <button className="small-link" onClick={reset}><RotateCcw size={15}/>重置</button>
     </div>
-    <div className="binary editor-tabs" role="group" aria-label="自定义分类">
-      {['画面','镜头','播放'].map((name,i)=><button key={name} aria-pressed={page===i} onClick={()=>choose(i)}>{name}</button>)}
+    <div className="property-tabs" role="group" aria-label="属性分类">
+      {(Object.keys(panels) as (keyof typeof panels)[]).filter(key=>frames||key!=='transition').map(key=>
+        <button key={key} aria-pressed={panel===key} onClick={()=>inspect(key)}>{panels[key]}</button>)}
     </div>
-    {page===0?<div className="design-sections">
+    {panel==='preset'?<div className="design-sections">
+    <Range label={frames?'预设时长':'单圈时长'} min={1} max={600} step={.1} unit=" 秒" value={length} change={shot=>motion({shot})}/>
     <section className="color-group">
       <div className="row"><h3>主题配色</h3>
         <button className="small-link" onClick={palette} aria-label="配色与质感" title="配色与质感">{d.spectrum?'光谱循环':d.palette.name}<ChevronRight size={14}/></button>
@@ -142,9 +159,30 @@ export default function Editor({design:d,edit,reset,randomize,palette,library,mo
       <Range label="倾斜角度" step={.5} min={-45} max={45} value={d.angle} unit="°" change={angle=>edit({angle},'angle')}/>
       </>}
     </section>
-    </div>:<section className="motion-panel editor-motion" key={page}>
-      {page===1?<Lens design={d} change={motion}/>:<Playback design={d} change={motion}/>}
-    </section>}
     <button className="button random" onClick={randomize}><Shuffle size={17}/>随机生成</button>
+    </div>:<section className="motion-panel editor-motion" key={panel}>
+      {cut&&<small>编排位置 · {label(offset+cut.at*length)} – {label(offset+cut.end*length)}</small>}
+      {panel==='move'&&<Lens design={d} change={motion}/>}
+      {panel==='action'&&actionName(d)&&<div className="motion-group">
+        <div className="row"><h4>幕内动作区间</h4><small>{label(to-from)}</small></div>
+        <Range label="开始" min={0} max={Math.max(0,to-.1)} step={.1} unit=" 秒" value={Number(from.toFixed(2))}
+          change={t=>motion({actionIn:t/length})}/>
+        <Range label="结束" min={Math.min(length,from+.1)} max={length} step={.1} unit=" 秒" value={Number(to.toFixed(2))}
+          change={t=>motion({actionOut:t/length})}/>
+      </div>}
+      {panel==='action'&&!actionName(d)&&!icons.some(i=>isDynamic(i.id))&&<small>从图案库添加动态图案，或选择文稿、画板、桌面和控制面板来编辑场景动作。</small>}
+      {(panel==='effect'||panel==='action'||panel==='pointer')&&<Playback design={d} change={motion} section={panel}/>}
+      {panel==='transition'&&boundary&&frames&&<>
+        <div className="row"><h4>接到{index===frames.length-1?'开头':'下一幕'}</h4><button className="small-link" onClick={previewJoin}>试播转场</button></div>
+        <small>{sceneName(d)} → {sceneName(frames[(index+1)%frames.length])}</small>
+        <div className="motion-cameras">
+          {Object.entries(transitions).map(([k,name])=><button key={k} aria-pressed={k===boundary.kind}
+            onClick={()=>motion({transition:k as Transition})}>{name}</button>)}
+        </div>
+        {boundary.kind!=='cut'&&<Range label="转场时长" min={.1} max={boundary.max} value={Number(boundary.duration.toFixed(2))}
+          step={.1} unit=" 秒" change={transitionSeconds=>motion({transitionSeconds})}/>}
+        <small>转场以接缝为中心，前后各占一半。预设换序时，结尾转场会随它移动。</small>
+      </>}
+    </section>}
   </aside>
 }

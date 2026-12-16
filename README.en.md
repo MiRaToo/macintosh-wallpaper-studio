@@ -14,7 +14,7 @@ The editor and Mac plug-in use Simplified Chinese. The labels below match what y
 
 1. **Personalize the greeting.** Choose **你好，Mac** (Hello, Mac) from the 12 presets and type your name. Click **Aa** to switch between classic and monospaced pixel fonts. Drag the slider to change the font size.
 2. **Arrange the icons.** Try **经典图标** (Classic Icons) and press **T** for a top-down view. Drag icons into place or draw a new one on the 32 × 32 grid. Presets marked **可添加** let you add icons. In **仅替换** presets, you can swap the icons in the existing slots.
-3. **Set the wallpaper in motion.** Press **T** to return to the preview. Under **播放** (Playback), choose **消散重组** (Dissolve and Reassemble) or **波浪扫过** (Wave). For an interactive effect, select **鼠标互动 → 拨散像素** and move the pointer to scatter the pixels. Press **F** for full screen and use `[` and `]` to adjust playback from 0.25× to 4×.
+3. **Set the wallpaper in motion.** Press **T** to return to the preview. Under **特效** (Effects), choose **消散重组** (Dissolve and Reassemble) or **波浪扫过** (Wave). For an interactive effect, select **鼠标互动 → 拨散像素** and move the pointer to scatter the pixels. Press **F** for full screen and use `[` and `]` to adjust playback from 0.25× to 4×.
 
 ## Build a playlist
 
@@ -22,7 +22,7 @@ Open **单幕预设 → 互动** to play any of the six interactive scenes separ
 
 Use **播放** for typing, selection, pointer gestures, and animated speaker patterns. The speaker follows an animation cycle without sampling audio. HTML retains live interaction. Video renders the automatic choreography.
 
-Use the ruler and **分割** (Split) to edit individual clips for camera movement, speed, effects, and pointer interaction. Drag boundaries to retime clips. Open **场景动作** (Scene Action) to customize text, draw a path for replay, or set volume and drag targets.
+The timeline spans the entire sequence. Drag a preset to reorder it or drag its right edge to set its duration from 1 to 600 seconds. Drag the transition icon to adjust the overlap around a cut. Select a clip to open its settings in the inspector. Use the ruler and **分割** (Split) to edit individual clips for camera movement, speed, effects, and pointer interaction. Drag boundaries to retime clips. Open **场景动作** (Scene Action) to customize text, draw a path for replay, or set volume and drag targets.
 
 ## Save your work
 

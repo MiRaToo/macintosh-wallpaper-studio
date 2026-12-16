@@ -6,6 +6,7 @@ import { camera, switchPath, turnSlide } from './art/camera'
 import { compose } from './art/compose'
 import { changeSpeed, nextSweep } from './art/motion'
 import type { Artwork } from './art/document'
+import { type Focus, join } from './art/timeline'
 import { actionTime } from './art/story'
 import { clipAt, editAt, resolveClips } from './art/tracks'
 import { getFavorites, storeFavorites, uniqueId, useDesign, type Saved } from './state'
@@ -25,6 +26,7 @@ function App(){
   const {design:program,name,edit:editProgram,replace,rename,undo,redo,canUndo,canRedo} = useDesign()
   const elapsed=useRef(0)
   const frames=playlist(program)
+  const [focus,inspect]=useState<Focus>('preset')
   const [position,setPosition]=useState(0)
   const index=frames?Math.min(position,frames.length-1):0
   const [seekVersion,refresh]=useState(0)
@@ -56,23 +58,19 @@ function App(){
   function localTime(){
     return frames?sceneSeconds(design,locate(program,elapsed.current).local):elapsed.current
   }
-  function seek(fraction:number){
-    elapsed.current=seekScene(program,index,Math.max(0,Math.min(.99999999,fraction+1e-9)))
+  function seek(at:number,fraction:number){
+    elapsed.current=seekScene(program,at,Math.max(0,Math.min(.999999999,fraction+1e-10)))
+    setPosition(at)
     play(false)
     setTopView(false)
     refresh(n=>n+1)
   }
-  function jump(at:number){
-    refresh(n=>n+1)
-    elapsed.current=seekScene(program,at,playing ? .15 : .5)
-    setPosition(locate(program,elapsed.current).index)
-    setTopView(false)
-  }
-  function update(frames:Design[],at:number,group?:string){
+  function update(frames:Design[],at:number,group?:string,point?:number){
     const next={...program,sequence:frames,solo:false}
     const previewAction=playing&&frames[at].script&&frames[at].layout!=='scatter'
     const phase=group&&playlist(program)?locate(program,elapsed.current).local/shotLength(design):(previewAction ? .15 : .5)
-    elapsed.current=seekScene(next,at,phase)
+    if(point!==undefined)play(false)
+    elapsed.current=seekScene(next,at,Math.min(.999999999,(point??phase)+1e-10))
     setPosition(at)
     setTopView(false)
     editProgram({sequence:frames,solo:false},group?group+at:undefined)
@@ -111,6 +109,13 @@ function App(){
   }
   function motion(patch:Partial<Design>,preview=false) {
     if(!design.ids.length&&patch.move==='tour')return
+    if(frames&&!preview&&patch.speed===undefined){
+      play(false)
+      setTopView(false)
+      if(patch.move&&patch.move!==design.move)patch={...patch,cameraOffset:0}
+      edit(patch,Object.keys(patch)[0])
+      return
+    }
     if(raw.cuts?.length&&!preview&&!('speed' in patch)&&!('shot' in patch)){
       if(patch.move||patch.cameraSpeed!==undefined||patch.effect||patch.pointer)play(false)
       edit(patch,Object.keys(patch)[0])
@@ -142,7 +147,7 @@ function App(){
       setTopView(false)
       play(true)
     } else if(preview){
-      const start=(next.actionIn??0)+.15*((next.actionOut??1)-(next.actionIn??0))
+      const start=(next.actionIn??0)+.15*((next.actionOut??1)-(next.actionIn??0))/(next.actionRepeat??1)
       const sweep=patch.script||patch.strokes ? (.5+start)*period(next) : nextSweep(next,local)
       elapsed.current=frames?seekScene(program,index,(sweep/period(next)+.5)%1):sweep
       setTopView(false)
@@ -204,17 +209,24 @@ function App(){
   return <>
     <Header undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo}
       collection={()=>open('collection')} exportWallpaper={()=>{stamp(Date.now());open('export')}}/>
-    <main className="container workspace">
+    <main className={'container workspace'+(frames?' sequencing':'')}>
       <div className="viewer">
         <Preview program={program} seekVersion={seekVersion} onSegment={setSegment} onScene={setPosition} design={design} edit={edit} motion={motion} elapsed={elapsed} active={!sheet && !picking} playing={playing} toggle={toggle} like={like} liked={!!current}
           topView={topView} setTopView={setTopView}
           editIcon={id=>{setDynamicGroup(undefined);select(id);open('library')}}/>
-        <Sequence transport={{elapsed,playing:playing&&!topView,toggle,seek,change:motion,
-          patch:(patch,group)=>{play(false);setTopView(false);edit(patch,group)}}}
-          onPicking={setPicking} program={program} index={index} saved={items} select={jump} update={update}
+        <Sequence transport={{elapsed,playing:playing&&!topView,toggle,seek,focus,inspect}}
+          onPicking={setPicking} program={program} index={index} saved={items} update={update}
           solo={()=>change({...raw,speed:program.speed,ratio:program.ratio,solo:true,sequence:program.sequence},localTime())} selectPreset={applyPreset}/>
       </div>
-      <Editor design={design} edit={(patch,group)=>{
+      <Editor design={design} fraction={fraction()} focus={focus==='transition'&&!frames?'preset':focus}
+        inspect={key=>{inspect(key);if(frames)play(false)}} frames={frames} index={index}
+        previewJoin={()=>{
+          if(!frames)return
+          const duration=join(frames,index).duration
+          elapsed.current=seekScene(program,index,Math.max(0,1-(duration/2+.6)/shotLength(raw)))
+          setTopView(false)
+          play(true)
+        }} edit={(patch,group)=>{
         if(patch.layout){
           elapsed.current=seekScene(program,index)
           if(!design.ids.length&&patch.layout!=='plain')patch={...patch,ids:['mac']}

@@ -1,19 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Copy, Plus, Trash2, Clapperboard } from 'lucide-react'
-import { activeIds, period, playlist, shotLength, type Design } from '../art/design'
+import { reorder } from '../art/timeline'
+import { activeIds, period, playlist, type Design } from '../art/design'
 import { asScene, catalog, classicSequence, sceneName, scenePreset } from '../art/playlist'
-import { Modal, Range, Still } from './parts'
-import ClipEditor, { type Transport } from './ClipEditor'
+import { Modal, Still } from './parts'
+import ClipEditor, { type Transport, type Update } from './ClipEditor'
 import Gallery from './Gallery'
 import type { Saved } from '../state'
 
 type Props={
   transport:Transport;
-  onPicking:(picking:boolean)=>void; program:Design; index:number; saved:Saved[]; select:(n:number)=>void
-  update:(frames:Design[],index:number,group?:string)=>void
+  onPicking:(picking:boolean)=>void; program:Design; index:number; saved:Saved[]
+  update:Update
   solo:()=>void; selectPreset:(n:number)=>void
 }
-export default function Sequence({transport,onPicking,program,index,saved,select,update,solo,selectPreset}:Props){
+export default function Sequence({transport,onPicking,program,index,saved,update,solo,selectPreset}:Props){
   const [picker,setPicker]=useState<'add'|'replace'|null>(null)
   function show(value:typeof picker){
     onPicking(!!value)
@@ -21,13 +22,6 @@ export default function Sequence({transport,onPicking,program,index,saved,select
   }
   const frames=playlist(program)
   const active=frames?.[index]
-  const strip=useRef<HTMLDivElement>(null)
-  useEffect(()=>{
-    const el=strip.current,card=el?.children[index] as HTMLElement|undefined
-    if(!el||!card)return
-    if(card.offsetLeft<el.scrollLeft||card.offsetLeft+card.offsetWidth>el.scrollLeft+el.clientWidth)
-      el.scrollLeft=card.offsetLeft-el.clientWidth/2+card.offsetWidth/2
-  },[index,frames?.length])
   const classic=()=>update(classicSequence(program.ratio),0)
   const current=()=>update([...(program.sequence??[]),asScene(program)],program.sequence?.length??0)
   const full=(program.sequence?.length??0)>=24
@@ -42,32 +36,17 @@ export default function Sequence({transport,onPicking,program,index,saved,select
         <button className="small-link" disabled={full} onClick={current}><Plus size={14}/>加入编排</button>
         <button className="small-link" onClick={classic}><Clapperboard size={15}/>六幕示例</button>
       </div>}
-      {frames&&<small>{frames.length} 幕 · 共 {Number(period(program).toFixed(1))} 秒</small>}
+      {frames&&<small>{frames.length} 幕 · 播放 {Number(period(program).toFixed(1))} 秒</small>}
     </div>
     {!frames?<Gallery selected={program.preset} select={selectPreset} count={activeIds(program).length}/>:active&&<>
-      <div className="row scene-head">
-        <h3>第 {index+1} 幕 · {sceneName(active)}</h3>
-        <button className="small-link" onClick={classic}>载入六幕示例</button>
+      <div className="scene-head">
         <button className="small-link" disabled={full} onClick={()=>show('add')}><Plus size={15}/>添加预设</button>
-      </div>
-      <div className="scene-strip" ref={strip}>
-        {frames.map((frame,i)=><button key={i} aria-pressed={index===i} onClick={()=>select(i)}
-          aria-label={'第 '+(i+1)+' 幕 '+sceneName(frame)} className="scene-tile">
-          <span className="thumbnail"><Still design={frame} height={238}/><b>{i+1}</b></span>
-          <span>{sceneName(frame)}</span><small>{shotLength(frame)} 秒</small>
-        </button>)}
-      </div>
-      <div className="scene-options">
-        <Range label="本幕时长" min={10} max={90} value={shotLength(active)} unit=" 秒"
-          change={shot=>update(frames.map((f,i)=>i===index?{...f,shot}:f),index,'duration')}/>
+        <button className="small-link" onClick={classic}>六幕示例</button>
         <div className="scene-tools">
           {([-1,1] as const).map(step=>{
             const next=index+step, label=step<0?'前移':'后移'
             return <button key={step} disabled={!frames[next]} title={label} aria-label={label} onClick={()=>{
-              const list=frames.slice()
-              list.splice(index,1)
-              list.splice(next,0,active)
-              update(list,next)
+              update(reorder(frames,index,next),next)
             }}>{step<0?<ArrowLeft/>:<ArrowRight/>}</button>
           })}
           <button onClick={()=>show('replace')}>替换</button>
@@ -80,7 +59,7 @@ export default function Sequence({transport,onPicking,program,index,saved,select
             onClick={()=>update(frames.filter((_,i)=>i!==index),Math.min(frames.length-2,index))}><Trash2/></button>
         </div>
       </div>
-      <ClipEditor {...transport} program={program} frame={active}/>
+      <ClipEditor {...transport} program={program} frames={frames} index={index} update={update}/>
       {picker&&<Modal title={picker==='add'?'添加到末尾':'替换第 '+(index+1)+' 幕'} open close={()=>show(null)} className="collection-modal">
         <div className="dialog-scroll scene-picker">
           {[...catalog.map(i=>({design:scenePreset(i,program.ratio),name:''})),...saved.filter(s=>!playlist(s.design))].map(({design,name},i)=>

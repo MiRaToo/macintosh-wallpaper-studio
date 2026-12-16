@@ -26,7 +26,7 @@ export function demoDesign(ratio:Ratio='16:10'){
 
 export function asScene(d:Design):Design {
   const {sequence,solo,...frame}=d
-  return {...frame,move:frame.move==='tour'?'track':frame.move,shot:d.shot??20,speed:1}
+  return {...frame,move:frame.move==='tour'?'track':frame.move,shot:shotLength(d),speed:1}
 }
 
 // Time zero is the middle of the opening shot. The two half-shots join
@@ -39,7 +39,7 @@ export function locate(d:Design,elapsed:number){
   if(local>=loop)local=0
   let index=0
   while(index<frames.length-1 && local>=shotLength(frames[index])){
-    local-=shotLength(frames[index++])
+    local=Math.round((local-shotLength(frames[index++]))*1e9)/1e9
   }
   return {index,design:frames[index],local}
 }

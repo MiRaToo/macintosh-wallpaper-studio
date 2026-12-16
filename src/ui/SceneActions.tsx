@@ -58,10 +58,10 @@ export function SceneActions({design:d,change}:{design:Design;change:MotionChang
   if(!name||d.move==='tour')return null
   return <div className="motion-group action-settings">
     <div className="row"><h4>{name}</h4>
-      {d.script&&<button className="small-link" onClick={()=>change({script:true},true)}><RotateCcw size={13}/>试播动作</button>}
-      <Toggle label={name} value={!!d.script} onChange={script=>change({script,...(!script&&d.pointer==='operate'?{pointer:'off'}:{})},script)}/>
+      {d.script&&d.autoAction!==false&&<button className="small-link" onClick={()=>change({script:true},true)}><RotateCcw size={13}/>试播动作</button>}
+      <Toggle label={name} value={!!d.script&&d.autoAction!==false} onChange={autoAction=>change({autoAction,script:true},autoAction)}/>
     </div>
-    {d.script&&<>
+    {d.script&&d.autoAction!==false&&<>
       {d.layout==='paint'&&<>
         <label className="action-text">书写内容
           <input className="text-field" aria-label="书写内容" placeholder="输入要写的文字" maxLength={32}
@@ -89,6 +89,7 @@ export function SceneActions({design:d,change}:{design:Design;change:MotionChang
           {activeIds(d).slice(0,4).map((id,i)=><option key={id} value={i}>{findIcon(d,id).name}</option>)}
         </select>
       </label>}
+      <Range label="重复次数" min={1} max={100} value={d.actionRepeat??1} unit=" 次" change={actionRepeat=>change({actionRepeat})}/>
       <Range label="动作速度" min={0} max={4} step={.25} unit="×" value={d.actionRate??1} change={actionRate=>change({actionRate})}/>
       <div className="row">模拟指针<Toggle label="模拟指针" value={d.showCursor!==false} onChange={showCursor=>change({showCursor})}/></div>
     </>}
