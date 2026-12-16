@@ -193,10 +193,6 @@ h3{font-size:inherit;font-weight:550;line-height:1.4}
 .tile-edit{position:absolute;top:3px;right:3px;opacity:0}
 .adjustments{display:flex;flex-direction:column;gap:clamp(13px,1.2vw,20px)}
 .range-block .row{line-height:21px}
-.numeric{height:23px;display:flex;align-items:center;font-size:13px;color:#75757d;font-weight:450;font-variant-numeric:tabular-nums;border-radius:5px;margin:-1px -4px -1px 0;padding-right:4px;cursor:text}
-.numeric:focus-within{background:var(--well);box-shadow:0 0 0 2px #8175e8}
-.numeric input{width:40px;text-align:right;background:none;appearance:none;padding:0;border:0;outline:0!important;line-height:23px}
-.numeric span{padding-left:.5px}
 input[type=range]{--track:linear-gradient(to right,#29292d var(--filled),#e8e8ec var(--filled));display:block;width:100%;height:20px;background:transparent;cursor:pointer;appearance:none;-webkit-appearance:none;margin:6px 0 0;padding:0;border-radius:6px;touch-action:pan-y}
 input[type=range]::-webkit-slider-runnable-track{background:var(--track);height:4px;border-radius:4px}
 input[type=range]::-moz-range-track{background:var(--track);height:4px;border-radius:4px}
@@ -695,7 +691,6 @@ input[type=color]::-moz-color-swatch{border-radius:6px;border:1px solid #15151d0
 .direction-dial svg{width:100%;height:auto;pointer-events:none}
 .direction-fields{min-width:0}
 .direction-fields .range-block .row{font-size:13px;gap:0}
-.direction-fields .numeric input{width:30px}
 .direction-fields input[type=range]{margin-top:3px}
 .compass{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:5px}
 .compass button{height:27px;border-radius:6px;background:#f4f4f7;color:#555561}

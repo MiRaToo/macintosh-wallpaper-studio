@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Focus } from './art/timeline'
 import { upgrade } from './art/playlist'
 import { START, preset, usedDesign, validDesign, type Design } from './art/design'
 import type { Artwork } from './art/document'
@@ -34,13 +35,34 @@ function first():Draft {
   const {draftName,...design}=stored as Design & {draftName?:string}
   return {design,name:artworkName(draftName??raw?.draftName)||undefined}
 }
-type History = { back: Draft[]; current: Draft; forward: Draft[]; last?:string; changed?:number }
+type Selection={time:number;index:number;focus:Focus;keyframe?:boolean}
+type Step=Draft & {selection?:Selection}
+type History = { back: Step[]; current: Draft; forward: Step[]; last?:string; changed?:number }
 export function useDesign() {
   const [state,set] = useState<History>(()=>({back:[],current:first(),forward:[]}))
+  // A numeric scrub is a single undo step, even if the user pauses or
+  // changes direction. Cancellation also restores the original redo stack.
+  const gesture=useRef<{before:History;selection:Selection}|undefined>(undefined)
+  function beginNumericEdit(selection:Selection){
+    const before=state
+    gesture.current={before,selection}
+    return (cancel:boolean)=>{
+      gesture.current=undefined
+      if(cancel)set(before)
+    }
+  }
   const edit: Edit = useCallback((patch,group)=>{
+    const scrub=gesture.current
     const time=Date.now()
     set(s=>{
       if(Object.entries(patch).every(([k,v])=>s.current.design[k as keyof Design]===v)) return s
+      if(scrub){
+        const {before,selection}=scrub
+        return {
+          back:[...before.back.slice(-59),{...before.current,selection}],
+          current:{...before.current,design:{...before.current.design,...patch}},forward:[]
+        }
+      }
       const coalesce = group && group===s.last && time-(s.changed??0)<750
       return {
         back:coalesce ? s.back : [...s.back.slice(-59),s.current],
@@ -56,10 +78,16 @@ export function useDesign() {
   const rename=useCallback((name:string)=>{
     set(s=>({...s,current:{...s.current,name}}))
   },[])
-  const undo=useCallback(()=>set(s=>s.back.length
-    ? {back:s.back.slice(0,-1),current:s.back.at(-1)!,forward:[s.current,...s.forward]}:s),[])
-  const redo=useCallback(()=>set(s=>s.forward.length
-    ? {back:[...s.back,s.current],current:s.forward[0],forward:s.forward.slice(1)}:s),[])
+  const navigate=useCallback((direction:'undo'|'redo',origin:Selection)=>{
+    const target=direction==='undo'?state.back.at(-1):state.forward[0]
+    if(!target||gesture.current)return
+    const {selection,...current}=target
+    const reverse=selection?{...state.current,selection:origin}:state.current
+    set(direction==='undo'
+      ?{back:state.back.slice(0,-1),current,forward:[reverse,...state.forward]}
+      :{back:[...state.back,reverse],current,forward:state.forward.slice(1)})
+    return selection
+  },[state])
 
   useEffect(()=>{
     const save=()=>{ try{localStorage.setItem(DRAFT_KEY, JSON.stringify({...state.current.design,draftName:state.current.name}))}catch{/* session still usable */} }
@@ -68,7 +96,7 @@ export function useDesign() {
     return ()=>{clearTimeout(timer);window.removeEventListener('pagehide',save)}
   },[state.current])
 
-  return { ...state.current, edit, replace, rename, undo, redo, canUndo:!!state.back.length, canRedo:!!state.forward.length }
+  return { ...state.current, beginNumericEdit, edit, replace, rename, navigate, canUndo:!!state.back.length, canRedo:!!state.forward.length }
 }
 
 export function uniqueId() {

@@ -115,11 +115,16 @@ export function setKey(r:Region,t:number,value=sample(r,t)):Region{
   else keys.push({at:phase(r,t),value})
   return {...r,keys:keys.sort((a,b)=>a.at-b.at)}
 }
+export function keyBounds(r:Region,i:number){
+  if(i<=0||i>=r.keys.length-1)return {min:r.start,max:r.end}
+  const a=keyTime(r,r.keys[i-1]),b=keyTime(r,r.keys[i+1])
+  const pad=Math.min(.01,(b-a)/3)
+  return {min:a+pad,max:b-pad}
+}
 export function shiftKey(r:Region,i:number,t:number):Region{
   if(i<=0||i>=r.keys.length-1)return r
-  const keys=r.keys.slice(),a=keys[i-1].at,b=keys[i+1].at
-  const pad=Math.min(.01/(r.end-r.start),(b-a)/3)
-  keys[i]={...keys[i],at:clamp(phase(r,t),a+pad,b-pad)}
+  const keys=r.keys.slice(),{min,max}=keyBounds(r,i)
+  keys[i]={...keys[i],at:phase(r,clamp(t,min,max))}
   return {...r,keys}
 }
 export function trimRegion(r:Region,mode:'start'|'end'|'move'|'length',t:number,total:number):Region{

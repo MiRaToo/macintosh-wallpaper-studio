@@ -15,6 +15,7 @@ import { type Edit } from '../state'
 import { Popup } from './parts'
 import { PointerPulse, stepSpeed } from '../art/motion'
 import { MotionControls, Playback, type MotionChange } from './MotionControls'
+import { useScrub } from './NumberInput'
 import TopBar from './TopBar'
 
 type Props={
@@ -88,6 +89,7 @@ function Timeline({design,elapsed,paint}:Pick<Props,'design'|'elapsed'>&{paint:(
 }
 
 export default function Preview({program,navigate,loop,framing,seekVersion,onSegment,onScene,design,edit,motion,playing,active,toggle,elapsed,liked,like,editIcon,topView,setTopView}:Props) {
+  const scrubSpeed=useScrub({value:design.speed,min:.25,max:4,step:.25,change:speed=>motion({speed}),format:n=>'播放 '+n+'×'})
   const cover = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine=useRef<Surface|null>(null)
@@ -433,7 +435,7 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
         <button className="glass" onClick={toggle} title={playing?'暂停 (空格)':'播放 (空格)'} aria-label={playing?'暂停':'播放'}>
           {playing?<Pause fill="currentColor" strokeWidth={1} size={18}/>:<Play fill="currentColor" strokeWidth={1} size={18}/>}
         </button>
-        <Popup className="glass speed-button" side="top" align="start" label="播放速度与屏保动效"
+        <Popup scrub={scrubSpeed} className="glass speed-button drag-value" side="top" align="start" label="播放速度与屏保动效"
           container={large?cover:undefined} trigger={<><Gauge size={16}/>{design.speed}×</>}>
           {playlist(program)?<div className="popup-body motion-panel"><Playback design={design} change={motion} section="speed"/>
             <small>选择时间轴上的片段调整运镜、速度、特效和互动。</small></div>:<MotionControls design={design} change={motion}/>}

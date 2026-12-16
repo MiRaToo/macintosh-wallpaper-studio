@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { NumberInput, scrubHint, type useScrub } from './NumberInput'
 import { Dialog } from '@base-ui/react/dialog'
 import { Popover } from '@base-ui/react/popover'
 import { Switch } from '@base-ui/react/switch'
@@ -37,12 +38,12 @@ export function Modal({open,title,close,children,className='',busy}:ModalProps) 
 }
 
 type PopupProps = {
-  label:string; trigger:ReactNode; children:ReactNode; className?:string; popupClass?:string
+  scrub?:ReturnType<typeof useScrub>;label:string; trigger:ReactNode; children:ReactNode; className?:string; popupClass?:string
   align?:'end'|'start'|'center'; side?:'top'|'bottom'; container?:RefObject<HTMLElement|null>
 }
-export function Popup({label,trigger,children,className='',popupClass='',align='end',side='bottom',container}:PopupProps) {
+export function Popup({scrub,label,trigger,children,className='',popupClass='',align='end',side='bottom',container}:PopupProps) {
   return <Popover.Root>
-    <Popover.Trigger aria-label={label} title={label} className={className}>{trigger}</Popover.Trigger>
+    <Popover.Trigger {...scrub} aria-label={label} title={scrub?label+' · '+scrubHint:label} className={className}>{trigger}</Popover.Trigger>
     <Popover.Portal container={container}>
       <Popover.Positioner className="popover-position" sideOffset={9} align={align} side={side} collisionPadding={12}>
         <Popover.Popup className={'popover '+popupClass} aria-label={label}>
@@ -58,27 +59,12 @@ export function Toggle({value,onChange,label}:{value:boolean;onChange:(v:boolean
   </Switch.Root>
 }
 
-type RangeProps={label:string;action?:ReactNode;min:number;max:number;step?:number;value:number;change:(n:number)=>void;unit?:string}
-export function Range({label,action,min,max,value,step=1,unit='',change}:RangeProps) {
-  const [draft,setDraft]=useState<string>()
-  function commit() {
-    if(draft?.trim() && Number.isFinite(Number(draft))) {
-      const n = Math.round(Number(draft)/step)*step
-      change(Math.min(max, Math.max(min,Number(n.toFixed(3)))))
-    }
-    setDraft(undefined)
-  }
+type RangeProps={label:string;snap?:boolean;action?:ReactNode;min:number;max:number;step?:number;value:number;change:(n:number)=>void;unit?:string}
+export function Range({label,action,min,max,value,step=1,unit='',change,snap=true}:RangeProps) {
   return <div className="range-block">
     <div className="row">
       <span>{label}{action}</span>
-      <label className="numeric">
-        <input aria-label={label+'数值'} title={'输入'+label} type="text" inputMode="decimal"
-          value={draft ?? value} onFocus={e=>e.target.select()} onChange={e=>setDraft(e.target.value)} onBlur={commit}
-          onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur()
-            if(e.key==='Escape') {e.stopPropagation();setDraft(undefined);e.currentTarget.value=String(value)}
-          }}/>
-        <span>{unit}</span>
-      </label>
+      <NumberInput label={label+'数值'} {...{min,max,step,value,change,unit,snap}}/>
     </div>
     <input aria-label={label} type="range" min={min} max={max} step={step} value={value}
       style={{'--filled':((value-min)/Math.max(max-min,Number.EPSILON)*100)+'%'} as CSSProperties}

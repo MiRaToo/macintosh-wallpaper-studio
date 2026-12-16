@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>工作区自检</title>
+  <style>
+    body{font:16px/1.6 system-ui;max-width:900px;margin:36px auto;padding:0 24px;background:#f6f6f7}
+    button{font:inherit;border:1px solid #999;border-radius:8px;padding:8px 16px}
+    output{display:block;white-space:pre-wrap;margin:1em 0;font-variant-numeric:tabular-nums}
+    iframe{position:fixed;inset:0;pointer-events:none;opacity:0;border:0;z-index:-1}
+  </style>
+</head>
+<body>
+<h1>工作区自检</h1>
+<p>用临时草稿检查三种电脑布局和属性栏。原有作品与工作区偏好保持不变。</p>
+<button>运行检查</button>
+<output aria-live="polite"></output>
+<script type="module" src="./workspace-check.ts"></script>
+</body>
+</html>

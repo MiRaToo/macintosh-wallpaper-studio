@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { Camera, Gauge, MousePointer2, Sparkles, Scissors, Combine, Play, Pause, PencilLine, Film, Blend, Minus, Plus, SkipBack, Diamond } from 'lucide-react'
 import { isLane, names, type PreviewRange, type Tools } from './trackTools'
 import { keyTime, minTime, type Region } from '../art/score'
@@ -8,12 +8,13 @@ import { lanes, type Lane } from '../art/tracks'
 import { atTime, clamp, join, projectTime, reorder, resize, transitions, trimBoundary, type Focus } from '../art/timeline'
 import { locate, sceneName } from '../art/playlist'
 import { actionName } from './SceneActions'
+import { scrubHint, useScrub } from './NumberInput'
 import { Still } from './parts'
 import './tracks.css'
 
 export type Update=(frames:Design[],index:number,group?:string,phase?:number,resetScore?:boolean)=>void
 export type Transport={
-  tracks?:Tools; loop?:PreviewRange; workspace:ReactNode; elapsed:RefObject<number>;playing:boolean;toggle:()=>void;seek:(index:number,fraction:number)=>void
+  tracks?:Tools; loop?:PreviewRange; elapsed:RefObject<number>;playing:boolean;toggle:()=>void;seek:(index:number,fraction:number)=>void
   focus:Focus;inspect:(lane:Focus)=>void
 }
 type Props=Transport & {program:Design;frames:Design[];index:number;update:Update}
@@ -33,7 +34,7 @@ const clock=(s:number)=>Math.floor(snap(s)/60)+':'+(snap(s)%60).toFixed(1).padSt
 const snap=(s:number)=>Math.round(s*10)/10
 const pct=(x:number)=>x*100+'%'
 
-export default function ClipEditor({tracks,workspace,loop,program,frames,index,elapsed,playing,toggle,seek,focus,inspect,update}:Props){
+export default function ClipEditor({tracks,loop,program,frames,index,elapsed,playing,toggle,seek,focus,inspect,update}:Props){
   const tools=tracks!
   const {spans,total,r:selected}=tools
   const time=useRef<HTMLInputElement>(null),head=useRef<HTMLDivElement>(null)
@@ -47,6 +48,7 @@ export default function ClipEditor({tracks,workspace,loop,program,frames,index,e
   const maxZoom=Math.max(4,Math.min(500,100*total/width))
   const {length}=spans[index]
   const playhead=()=>projectTime(frames,elapsed.current,program.speed)
+  const scrubTime=useScrub({value:playhead,min:0,max:total-1e-6,step:.1,change:seekGlobal,format:clock})
   const position=()=>clamp(locate(program,elapsed.current).local/length,0,.99999999)
   useEffect(()=>{
     function key(e:KeyboardEvent){
@@ -84,7 +86,7 @@ export default function ClipEditor({tracks,workspace,loop,program,frames,index,e
       if(x<el.scrollLeft||x>el.scrollLeft+el.clientWidth)el.scrollLeft=x-el.clientWidth*.2
     }
   }
-  useLayoutEffect(()=>paint(true),[zoom,index,tools.k])
+  useLayoutEffect(()=>paint(true),[zoom,index,tools.k,tools.time])
   useLayoutEffect(()=>paint())
   useEffect(()=>{
     if(!playing)return
@@ -240,14 +242,13 @@ export default function ClipEditor({tracks,workspace,loop,program,frames,index,e
     <div className="clip-toolbar">
       <button aria-label="回到开头" title="回到开头" onClick={()=>seek(0,0)}><SkipBack/></button>
       <button aria-label={playing?'暂停编排':'播放编排'} onClick={toggle}>{playing?<Pause/>:<Play/>}</button>
-      <output ref={output}/>
+      <output ref={output} className="drag-value" title={'移动播放头 · '+scrubHint} {...scrubTime}/>
       <button onClick={tools.split} disabled={!selected||selected.end-selected.start<2*minTime} title="在播放头处分割当前轨道"><Scissors/>分割</button>
       <button onClick={tools.merge} disabled={!tools.neighbor} title="合并相邻片段，沿用左段类型"><Combine/>合并</button>
       {isLane(focus)&&<button onClick={()=>tools.add(playhead())} title="从播放头插入，替换同轨重叠部分"><Plus/>片段</button>}
       {isLane(focus)&&<button disabled={!selected} onClick={()=>tools.toggleKey(playhead())} title="K · 在播放头增删关键帧"><Diamond/>关键帧</button>}
       <small className="track-tip">{isLane(focus)?'同轨覆盖 · Shift 拖动复制':'拖动预设换序，拉右边缘改时长，拖动转场调整过渡时间'}</small>
       <div className="zoom-tools">
-        {workspace}
         <button aria-label="缩小时间轴" disabled={zoom<=1} onClick={()=>setZoom(Math.max(1,zoom/1.6))}><Minus/></button>
         <button title="显示完整编排" onClick={()=>setZoom(1)}>适配</button>
         <button aria-label="放大时间轴" disabled={zoom>=maxZoom} onClick={()=>setZoom(Math.min(maxZoom,zoom*1.6))}><Plus/></button>

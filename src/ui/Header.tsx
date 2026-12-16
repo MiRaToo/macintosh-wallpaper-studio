@@ -34,6 +34,7 @@ export function Logo(){
   </div>
 }
 type Props = {
+  workspace:React.ReactNode
   undo:()=>void;redo:()=>void;canUndo:boolean;canRedo:boolean;collection:()=>void;exportWallpaper:()=>void
 }
 export default function Header(p:Props) {
@@ -53,6 +54,7 @@ export default function Header(p:Props) {
         </a>
       </nav>
       <div className="actions">
+        {p.workspace}
         <div className="history">
           <button aria-label="撤销" title="撤销 (⌘Z)" className="icon-button" onClick={p.undo} disabled={!p.canUndo}><Undo2/></button>
           <button aria-label="重做" title="重做 (⇧⌘Z)" className="icon-button" onClick={p.redo} disabled={!p.canRedo}><Redo2/></button>

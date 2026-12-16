@@ -56,8 +56,8 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
 
 export default function Editor({tracks,focus,inspect,frames,index,previewJoin,design:d,edit,reset,randomize,palette,library,motion}:Props) {
   const [copied,copy]=useState<Partial<Record<Lane,Region>>>({})
-  const panels={preset:'画面',move:'镜头',action:'动作',pointer:'互动',effect:'特效',transition:'转场'}
-  const panel=focus==='cameraSpeed'?'move':focus
+  const panels={preset:'画面',move:'镜头',cameraSpeed:'速度',action:'动作',pointer:'互动',effect:'特效',transition:'转场'}
+  const panel=focus
   const aside=useRef<HTMLElement>(null)
   useLayoutEffect(()=>{if(aside.current)aside.current.scrollTop=0},[focus,isLane(focus)?-1:index])
   const current=frames?.[index]
@@ -77,14 +77,16 @@ export default function Editor({tracks,focus,inspect,frames,index,previewJoin,de
     o.canRemove?'点按图案查看设置、替换或移除配图。':'位置固定，点按图案查看设置或替换。'
   const activeColor=PALETTES.findIndex(p=>p.name===d.palette.name)
   return <aside ref={aside} className="editor" aria-label="自定义壁纸">
-    <div className="row editor-heading">
-      <h2>{current?(index+1)+' · '+sceneName(current):'自定义'}</h2>
-      {panel==='preset'?<button className="small-link" onClick={reset}><RotateCcw size={15}/>重置画面</button>:
-        <small className="property-time">{tracks&&isLane(focus)?'全局 · '+label(tracks.total):label(length)}</small>}
-    </div>
-    <div className="property-tabs" role="group" aria-label="属性分类">
-      {(Object.keys(panels) as (keyof typeof panels)[]).filter(key=>frames||key!=='transition').map(key=>
-        <button key={key} aria-pressed={panel===key} onClick={()=>inspect(key)}>{panels[key]}</button>)}
+    <div className="inspector-head">
+      <div className="row editor-heading">
+        <h2>{current?(index+1)+' · '+sceneName(current):'自定义'}</h2>
+        {panel==='preset'?<button className="small-link" onClick={reset}><RotateCcw size={15}/>重置画面</button>:
+          <small className="property-time">{tracks&&isLane(focus)?'全局 · '+label(tracks.total):label(length)}</small>}
+      </div>
+      <div className="property-tabs" role="group" aria-label="属性分类">
+        {(Object.keys(panels) as (keyof typeof panels)[]).filter(key=>frames||key!=='transition').map(key=>
+          <button key={key} aria-label={key==='cameraSpeed'?'速度与曲线':key==='move'?'运镜与取景':undefined} aria-pressed={panel===key} onClick={()=>inspect(key)}>{panels[key]}</button>)}
+      </div>
     </div>
     {panel==='preset'?<div className="design-sections">
     <Range label={frames?'预设时长':'单圈时长'} min={1} max={600} step={.1} unit=" 秒" value={length} change={shot=>motion({shot})}/>
@@ -163,14 +165,10 @@ export default function Editor({tracks,focus,inspect,frames,index,previewJoin,de
       </>}
     </section>
     <button className="button random" onClick={randomize}><Shuffle size={17}/>随机生成</button>
-    </div>:<section className="motion-panel editor-motion" key={panel}>
-      {current&&panel==='move'&&<div className="binary equal camera-sections">
-        <button aria-pressed={focus==='move'} onClick={()=>inspect('move')}>运镜与取景</button>
-        <button aria-pressed={focus==='cameraSpeed'} onClick={()=>inspect('cameraSpeed')}>速度与曲线</button>
-      </div>}
+    </div>:<section className={'motion-panel editor-motion panel-'+panel} key={panel}>
       {tracks&&isLane(focus)&&<TrackPanel tools={tracks} copied={copied[focus]} copy={r=>copy({...copied,[focus]:r})}/>}
-      {!current&&panel==='move'&&<Lens design={d} change={motion}/>}
-      {panel==='action'&&actionName(d)&&<div className="motion-group">
+      {!current&&(panel==='move'||panel==='cameraSpeed')&&<Lens design={d} change={motion} section={panel==='move'?'move':'speed'}/>}
+      {panel==='action'&&actionName(d)&&<div className="motion-group action-time">
         <div className="row"><h4>幕内动作区间</h4><small>{label(to-from)}</small></div>
         <Range label="开始" min={0} max={Math.max(0,to-.1)} step={.1} unit=" 秒" value={Number(from.toFixed(2))}
           change={t=>motion({actionIn:t/length})}/>
@@ -179,7 +177,7 @@ export default function Editor({tracks,focus,inspect,frames,index,previewJoin,de
       </div>}
       {panel==='action'&&!actionName(d)&&!icons.some(i=>isDynamic(i.id))&&<small>从图案库添加动态图案，或选择文稿、画板、桌面和控制面板来编辑场景动作。</small>}
       {(panel==='action'||(!current&&(panel==='effect'||panel==='pointer')))&&<Playback design={d} change={motion} section={panel}/>}
-      {current&&panel==='effect'&&<div className="row">本幕光谱循环<Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>motion({spectrum})}/></div>}
+      {current&&panel==='effect'&&<div className="row spectrum-row">本幕光谱循环<Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>motion({spectrum})}/></div>}
       {panel==='transition'&&boundary&&frames&&<>
         <div className="row"><h4>接到{index===frames.length-1?'开头':'下一幕'}</h4><button className="small-link" onClick={previewJoin}>试播转场</button></div>
         <small>{sceneName(d)} → {sceneName(frames[(index+1)%frames.length])}</small>

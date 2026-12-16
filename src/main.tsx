@@ -7,6 +7,7 @@ import { compose } from './art/compose'
 import { changeSpeed, nextSweep } from './art/motion'
 import type { Artwork } from './art/document'
 import { type Focus, atTime, join, projectTime } from './art/timeline'
+import { NumericEdit } from './ui/NumberInput'
 import { useWorkspace } from './ui/Workspace'
 import { keyframeExample } from './art/example'
 import { trackTools, type PreviewRange } from './ui/trackTools'
@@ -25,10 +26,11 @@ import Library from './ui/Library'
 import Collection from './ui/Collection'
 import Export from './ui/Export'
 import './style.css'
+import './ui/workspace.css'
 
 type Sheet = 'collection' | 'export' | 'palette' | 'library' | null
 function App(){
-  const {design:program,name,edit:editProgram,replace,rename,undo,redo,canUndo,canRedo} = useDesign()
+  const {design:program,name,edit:editProgram,beginNumericEdit,replace,rename,navigate,canUndo,canRedo} = useDesign()
   const workspace=useWorkspace()
   const [keyframe,setKeyframe]=useState<boolean>()
   const [loop,repeat]=useState<PreviewRange>()
@@ -238,9 +240,7 @@ function App(){
       if(sheet||(e.target instanceof HTMLInputElement&&e.target.type!=='range')||document.querySelector('[role=dialog]'))return
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z') {
         e.preventDefault()
-        clearPreview()
-        if(e.shiftKey) redo()
-        else undo()
+        historyStep(e.shiftKey?'redo':'undo')
       }
       if(e.code==='Space'&&!e.repeat && (!(e.target instanceof HTMLButtonElement)||!e.target.matches(':focus-visible'))) {
         e.preventDefault();toggle()
@@ -248,12 +248,47 @@ function App(){
     }
     window.addEventListener('keydown',key)
     return ()=>window.removeEventListener('keydown',key)
-  },[sheet,undo,redo,topView])
-  return <>
-    <Header undo={()=>{clearPreview();undo()}} redo={()=>{clearPreview();redo()}} canUndo={canUndo} canRedo={canRedo}
+  },[sheet,navigate,topView,index,focus,keyframe])
+  function selection(){return {time:elapsed.current,index,focus,keyframe}}
+  function historyStep(direction:'undo'|'redo'){
+    const target=navigate(direction,selection())
+    clearPreview()
+    if(!target)return
+    elapsed.current=target.time
+    setPosition(target.index)
+    inspect(target.focus)
+    setKeyframe(target.keyframe)
+    play(false)
+    refresh(n=>n+1)
+  }
+  function beginNumber(change:(value:number)=>void){
+    const before=selection()
+    const finish=beginNumericEdit(before)
+    return {
+      update(value:number){
+        // Retime from the same playhead on every move, even for speed changes.
+        elapsed.current=before.time
+        change(value)
+      },
+      finish(cancel:boolean){
+        finish(cancel)
+        if(!cancel)return
+        elapsed.current=before.time
+        setPosition(index)
+        inspect(focus)
+        setTopView(topView)
+        setKeyframe(keyframe)
+        repeat(loop)
+        play(playing)
+        refresh(n=>n+1)
+      }
+    }
+  }
+  return <NumericEdit.Provider value={beginNumber}>
+    <Header workspace={workspace.tools} undo={()=>historyStep('undo')} redo={()=>historyStep('redo')} canUndo={canUndo} canRedo={canRedo}
       collection={()=>open('collection')} exportWallpaper={()=>{stamp(Date.now());open('export')}}/>
-    <main className={'container workspace'+(frames?' sequencing'+workspace.className:'')} style={frames?workspace.style:undefined}>
-      {frames&&workspace.dividers}
+    <main className={'container workspace'+workspace.className+(frames?' sequencing':'')} style={workspace.style}>
+      {workspace.dividers}
       <div className="viewer">
         <Preview navigate={clearPreview} program={program} loop={loop} framing={framing&&point&&tracks?{
           label:tracks.k===0?'起点':tracks.k===framing.keys.length-1?'终点':'关键帧 '+(tracks.k+1),
@@ -272,7 +307,7 @@ function App(){
           elapsed.current=seekScene(next,0,.9)
           inspect('move')
           editProgram({...demo,solo:false,speed:1})
-        }} transport={{tracks,elapsed,playing:playing&&!topView,toggle,seek,focus,inspect:selectTab,workspace:workspace.tools,loop}}
+        }} transport={{tracks,elapsed,playing:playing&&!topView,toggle,seek,focus,inspect:selectTab,loop}}
           onPicking={setPicking} program={program} index={index} saved={items} update={update}
           solo={()=>change({...raw,speed:program.speed,ratio:program.ratio,solo:true,score:program.score,sequence:program.sequence},localTime())} selectPreset={applyPreset}/>
       </div>
@@ -312,6 +347,6 @@ function App(){
     {sheet==='export'&&<Export design={program} close={close} elapsed={elapsed.current} now={freeze}
       suggestedName={suggestedName} rememberName={rename}/>}
     <Toaster position="bottom-center" duration={2200} offset={20} toastOptions={{className:'toast'}}/>
-  </>
+  </NumericEdit.Provider>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

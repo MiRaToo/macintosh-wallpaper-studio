@@ -22,7 +22,9 @@ Open **单幕预设 → 互动** to play any of the six interactive scenes separ
 
 Use **动作** for typing, selection, pointer gestures, and animated speaker patterns. The speaker follows an animation cycle without sampling audio. HTML retains live interaction. Video renders the automatic choreography.
 
-On desktop, drag the workspace dividers to resize the preview and inspector. Under **工作区** (Workspace), dock the inspector on either side or choose compact tracks. These preferences stay in the browser.
+On desktop, the preview and timeline share the left side and the inspector uses the full height on the right. Open **工作区** (Workspace) to swap sides, choose a full-width timeline or a full-height preview, or condense the inspector and tracks independently. Drag a divider to resize a pane or double-click it to reset. Each layout remembers its dimensions in this browser. A wider inspector arranges settings in two columns.
+
+Drag a number up to increase it or down to decrease it. Hold **Shift** for larger changes or **Option / Alt** for fine control. Press **Esc** to cancel. A single Undo reverts the entire drag. Click a numeric field to type a value, or step through values with the arrow keys. You can also drag the preview speed, top-view zoom percentage and sequence timecode vertically.
 
 Open **跨幕示例** (Cross-scene example) to try a one-minute edit. The camera move from 7 to 34 seconds crosses three scenes. Select one of its six diamonds and drag the image in the preview, or use **循环选段** to loop the move.
 

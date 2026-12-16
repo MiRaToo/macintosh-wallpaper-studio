@@ -53,14 +53,15 @@ export function Elements({design:d,change,only}:Settings & {only?:string}){
   </>
 }
 
-function Pace({design:d,change,sequence}:Settings & {sequence:boolean}){
+function Pace({design:d,change,inline}:Settings & {inline:boolean}){
   const ease=easing(d)
   const points=Array.from({length:81},(_,i)=>[i*3,70-progressAt(i/80,ease)*64].join(',')).join(' ')
-  return <details className="pace" open={sequence||undefined}>
-    <summary>{sequence?'本幕速度曲线':'时长与速度曲线'}<ChevronDown size={15}/></summary>
-    <div className="pace-body">
-      {!sequence&&<><Range label={d.move==='tour'?'每幕时长':flowing(d)?'每段时长':'单圈时长'} min={1} max={600} step={.1} value={shotLength(d)} unit=" 秒" change={shot=>change({shot})}/>
-      <small>时长按镜头与全局均为 1× 计算。</small></>}
+  const body=<div className="pace-body">
+    <div className="motion-group">
+      <Range label={d.move==='tour'?'每幕时长':flowing(d)?'每段时长':'单圈时长'} min={1} max={600} step={.1} value={shotLength(d)} unit=" 秒" change={shot=>change({shot})}/>
+      <small>时长按镜头与全局均为 1× 计算。</small>
+    </div>
+    <div className="motion-group pace-curve">
       <svg viewBox="-5 0 250 76" className="pace-plot" aria-label="时间与镜头进度">
         <path d="M0 6H240V70H0Z M60 6V70M120 6V70M180 6V70M0 38H240" stroke="#e1e1e7" fill="none"/>
         <path d="M0 70L240 6" stroke="#aaaab6" strokeDasharray="3 4"/>
@@ -69,11 +70,15 @@ function Pace({design:d,change,sequence}:Settings & {sequence:boolean}){
       </svg>
       <Range label="缓入缓出" min={0} max={100} unit="%" value={ease} change={ease=>change({ease})}/>
       <small>数值越高，镜头在每段开头和结尾越慢。</small>
-      {!sequence&&<div className="motion-cameras">
-        <button onClick={()=>change({move:'slide',shot:27,speed:1,cameraSpeed:1,slideAngle:d.slideAngle??180,ease:0})}>经典平移 · 27 秒</button>
-        <button onClick={()=>change({move:'track',shot:20,cameraSpeed:1,ease:0})}>经典运镜 · 20 秒</button>
-      </div>}
     </div>
+    <div className="motion-cameras">
+      <button onClick={()=>change({move:'slide',shot:27,speed:1,cameraSpeed:1,slideAngle:d.slideAngle??180,ease:0})}>经典平移 · 27 秒</button>
+      <button onClick={()=>change({move:'track',shot:20,cameraSpeed:1,ease:0})}>经典运镜 · 20 秒</button>
+    </div>
+  </div>
+  return inline?body:<details className="pace">
+    <summary>时长与速度曲线<ChevronDown size={15}/></summary>
+    {body}
   </details>
 }
 const symbols={wander:Orbit,slide:MoveHorizontal,zoom:ZoomIn,tour:Route,track:Route}
@@ -83,21 +88,6 @@ export function Lens({design:d,change,section='all'}:Settings & {section?:'all'|
     change({move,...(!speed?{cameraSpeed:1}:{}),...(move===d.move?{}:{ease:undefined}),
       ...(move==='slide'?{slideAngle:d.slideAngle??180}:{})})
   }
-  if(section==='move')return <div className="lens-mode row">
-    <label htmlFor="movement">基础运动</label>
-    <select id="movement" value={speed?d.move:'fixed'} onChange={e=>{
-      if(e.target.value==='fixed')change({cameraSpeed:0})
-      else pick(e.target.value as Move)
-    }}>
-      <option value="fixed">固定镜头</option>
-      {(Object.keys(MOVES) as Move[]).filter(m=>m!=='tour').map(m=><option key={m} value={m}>{MOVES[m]}</option>)}
-    </select>
-    {d.move==='slide'&&speed>0&&<details>
-      <summary>平移方向与路径</summary>
-      <Direction value={d.slideAngle??180} change={slideAngle=>change({slideAngle})}/>
-      {d.layout!=='plain'&&<div className="row">往返<Toggle label="往返" value={!!d.slideReturn} onChange={slideReturn=>change({slideReturn})}/></div>}
-    </details>}
-  </div>
   return <>
     {section!=='speed'&&<><div className="motion-group">
       <div className="row"><h3>镜头运动</h3><small>{!speed?'已固定':(flowing(d)?'每段 ':'每圈 ')+Number(cameraLoop(d).toFixed(1))+' 秒'}</small></div>
@@ -119,12 +109,14 @@ export function Lens({design:d,change,section='all'}:Settings & {section?:'all'|
         </div>}
     </div>}
     </>}
+    {section!=='move'&&<>
     <div className="motion-group">
       <Range label="镜头速度" min={0} max={4} step={.05} unit="×" value={speed} change={cameraSpeed=>change({cameraSpeed})}
         action={<button className="speed-reset" onClick={()=>change({cameraSpeed:1})}>原速</button>}/>
-      <small>{!speed?(section==='speed'?'基础运动已固定，首尾取景和图案动作仍会播放。':'镜头已固定，图案动作独立播放。'):'只改变取景移动速度，不影响图案动作。'}</small>
+      <small>{!speed?'镜头已固定，图案动作独立播放。':'只改变取景移动速度，不影响图案动作。'}</small>
     </div>
-    <Pace design={d} change={change} sequence={section==='speed'}/>
+    <Pace design={d} change={change} inline={section==='speed'}/>
+    </>}
   </>
 }
 
@@ -158,8 +150,7 @@ export function Playback({design:d,change,section='all'}:Settings & {section?:'a
     </div>}
     {(all||section==='effect')&&<div className="row"><h4>光谱循环</h4><Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>change({spectrum})}/></div>}
     {(all||section==='action')&&(actors.some(id=>available(d,id))||activeIds(d).includes('digital'))&&<>
-      <div className="soft-line"/>
-      <Elements design={d} change={change}/>
+      <div className="actor-settings"><Elements design={d} change={change}/></div>
     </>}
   </>
 }
