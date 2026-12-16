@@ -7,6 +7,9 @@ import { compose } from './art/compose'
 import { changeSpeed, nextSweep } from './art/motion'
 import type { Artwork } from './art/document'
 import { type Focus, join } from './art/timeline'
+import { useWorkspace } from './ui/Workspace'
+import type { PreviewRange } from './ui/Framing'
+import { framingAt, setFraming, type PoseKey } from './art/framing'
 import { actionTime } from './art/story'
 import { clipAt, editAt, resolveClips } from './art/tracks'
 import { getFavorites, storeFavorites, uniqueId, useDesign, type Saved } from './state'
@@ -24,6 +27,9 @@ import './style.css'
 type Sheet = 'collection' | 'export' | 'palette' | 'library' | null
 function App(){
   const {design:program,name,edit:editProgram,replace,rename,undo,redo,canUndo,canRedo} = useDesign()
+  const workspace=useWorkspace()
+  const [keyframe,setKeyframe]=useState<PoseKey>()
+  const [loop,repeat]=useState<PreviewRange>()
   const elapsed=useRef(0)
   const frames=playlist(program)
   const [focus,inspect]=useState<Focus>('preset')
@@ -50,7 +56,15 @@ function App(){
   const scene=frames?frames.length+' 幕轮播':design.move==='tour'?'屏保巡游':PRESETS[design.preset]?.name??'随机图案'
   const suggestedName=name||current?.name||(frames?scene:scene+' · '+(design.spectrum?'光谱循环':design.palette.name))
   const close=()=>open(null)
+  useEffect(()=>{
+    if(topView||!frames){setKeyframe(undefined);repeat(undefined)}
+  },[topView,!!frames])
+  function clearPreview(){
+    setKeyframe(undefined)
+    repeat(undefined)
+  }
   const toggle=()=>{
+    clearPreview()
     if(topView){setTopView(false);play(true)}
     else play(v=>!v)
   }
@@ -59,6 +73,7 @@ function App(){
     return frames?sceneSeconds(design,locate(program,elapsed.current).local):elapsed.current
   }
   function seek(at:number,fraction:number){
+    clearPreview()
     elapsed.current=seekScene(program,at,Math.max(0,Math.min(.999999999,fraction+1e-10)))
     setPosition(at)
     play(false)
@@ -66,6 +81,7 @@ function App(){
     refresh(n=>n+1)
   }
   function update(frames:Design[],at:number,group?:string,point?:number){
+    clearPreview()
     const next={...program,sequence:frames,solo:false}
     const previewAction=playing&&frames[at].script&&frames[at].layout!=='scatter'
     const phase=group&&playlist(program)?locate(program,elapsed.current).local/shotLength(design):(previewAction ? .15 : .5)
@@ -88,15 +104,16 @@ function App(){
     editProgram(next,group?group+index:undefined)
   }
   function change(next:Design,seconds=0,title?:string){
+    clearPreview()
     elapsed.current=seconds
     setPosition(locate(next,seconds).index)
     replace(next,title)
   }
-  function applyPreset(n:number,reset=false) {
+  function applyPreset(n:number) {
     const base={...scenePreset(n,design.ratio),custom:design.custom}
     if(frames)update(frames.map((f,i)=>i===index?base:f),index)
     else {
-      const next={...base,sequence:program.sequence,solo:program.solo,...(reset?{}:{speed:design.speed})}
+      const next={...base,sequence:program.sequence,solo:program.solo,speed:design.speed}
       change(next,playing&&base.script&&base.layout!=='scatter' ? .65*period(next) : 0)
     }
   }
@@ -108,6 +125,7 @@ function App(){
     close()
   }
   function motion(patch:Partial<Design>,preview=false) {
+    clearPreview()
     if(!design.ids.length&&patch.move==='tour')return
     if(frames&&!preview&&patch.speed===undefined){
       play(false)
@@ -165,6 +183,31 @@ function App(){
       (['paintText','text','volumeFrom','volumeTo','actionRate','slideAngle','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
     edit(patch,group)
   }
+  function commitCamera(frame:Design,point:number,group?:string){
+    if(!frames)return
+    if(frame===raw){seek(index,point);return}
+    update(frames.map((d,i)=>i===index?frame:d),index,group,point)
+  }
+  function positionCamera(key?:PoseKey){
+    if(key){
+      const r=framingAt(raw,fraction())
+      seek(index,key==='from'?r.start:Math.min(r.end,r.clip.end-1e-7))
+    }
+    setKeyframe(key)
+  }
+  function previewMove(){
+    if(loop){repeat(undefined);play(false);return}
+    const {start,end}=framingAt(raw,fraction())
+    seek(index,start)
+    repeat({index,start,end})
+    play(true)
+  }
+  function selectTab(key:Focus){
+    if(loop)play(false)
+    clearPreview()
+    inspect(key)
+  }
+  const framing=keyframe&&frames&&!topView&&!playing&&focus==='move'?framingAt(raw,fraction()):undefined
   const saveItems=(next:Saved[])=>{
     setItems(next)
     if(!storeFavorites(next)) toast.warning('本地存储不可用，收藏只在本次浏览中保留')
@@ -196,6 +239,7 @@ function App(){
       if(sheet||(e.target instanceof HTMLInputElement&&e.target.type!=='range')||document.querySelector('[role=dialog]'))return
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z') {
         e.preventDefault()
+        clearPreview()
         if(e.shiftKey) redo()
         else undo()
       }
@@ -207,19 +251,26 @@ function App(){
     return ()=>window.removeEventListener('keydown',key)
   },[sheet,undo,redo,topView])
   return <>
-    <Header undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo}
+    <Header undo={()=>{clearPreview();undo()}} redo={()=>{clearPreview();redo()}} canUndo={canUndo} canRedo={canRedo}
       collection={()=>open('collection')} exportWallpaper={()=>{stamp(Date.now());open('export')}}/>
-    <main className={'container workspace'+(frames?' sequencing':'')}>
+    <main className={'container workspace'+(frames?' sequencing'+workspace.className:'')} style={frames?workspace.style:undefined}>
+      {frames&&workspace.dividers}
       <div className="viewer">
-        <Preview program={program} seekVersion={seekVersion} onSegment={setSegment} onScene={setPosition} design={design} edit={edit} motion={motion} elapsed={elapsed} active={!sheet && !picking} playing={playing} toggle={toggle} like={like} liked={!!current}
+        <Preview navigate={clearPreview} program={program} loop={loop} framing={framing&&keyframe?{
+          key:keyframe,point:framing.data[keyframe],finish:()=>setKeyframe(undefined),
+          pan:(x,y)=>{
+            const data={...framing.data,[keyframe]:{...framing.data[keyframe],x,y}}
+            editProgram({sequence:frames!.map((d,i)=>i===index?setFraming(d,fraction(),data):d)},'frame-pan'+index+keyframe)
+          }
+        }:undefined} seekVersion={seekVersion} onSegment={setSegment} onScene={setPosition} design={design} edit={edit} motion={motion} elapsed={elapsed} active={!sheet && !picking} playing={playing} toggle={toggle} like={like} liked={!!current}
           topView={topView} setTopView={setTopView}
           editIcon={id=>{setDynamicGroup(undefined);select(id);open('library')}}/>
-        <Sequence transport={{elapsed,playing:playing&&!topView,toggle,seek,focus,inspect}}
+        <Sequence transport={{elapsed,playing:playing&&!topView,toggle,seek,focus,inspect:selectTab,workspace:workspace.tools,loop}}
           onPicking={setPicking} program={program} index={index} saved={items} update={update}
           solo={()=>change({...raw,speed:program.speed,ratio:program.ratio,solo:true,sequence:program.sequence},localTime())} selectPreset={applyPreset}/>
       </div>
-      <Editor design={design} fraction={fraction()} focus={focus==='transition'&&!frames?'preset':focus}
-        inspect={key=>{inspect(key);if(frames)play(false)}} frames={frames} index={index}
+      <Editor design={design} cameraTools={{frame:raw,fraction:fraction(),position:positionCamera,keyframe,commit:commitCamera,preview:previewMove,looping:!!loop}} fraction={fraction()} focus={focus==='transition'&&!frames?'preset':focus}
+        inspect={key=>{selectTab(key);if(frames)play(false)}} frames={frames} index={index}
         previewJoin={()=>{
           if(!frames)return
           const duration=join(frames,index).duration
@@ -232,7 +283,11 @@ function App(){
           if(!design.ids.length&&patch.layout!=='plain')patch={...patch,ids:['mac']}
         }
         edit(patch,group)
-      }} reset={()=>applyPreset(Math.max(0,design.preset),true)}
+      }} reset={()=>{
+        const base=scenePreset(Math.max(0,design.preset),design.ratio)
+        const {layout,ids,palette,text,letterFace,fontSize,size,density,angle,strength,gap,relief,seed,spectrum,x,y,offsets,slots,positionCount}=base
+        edit({layout,ids,palette,text,letterFace,fontSize,size,density,angle,strength,gap,relief,seed,spectrum,x,y,offsets,slots,positionCount})
+      }}
         randomize={()=>{const next=randomDesign(design);if(frames)update(frames.map((f,i)=>i===index?{...next,speed:1}:f),index);else change(next)}} motion={motion}
         palette={()=>open('palette')} library={(id,dynamic)=>{setDynamicGroup(dynamic);select(id);open('library')}}/>
     </main>

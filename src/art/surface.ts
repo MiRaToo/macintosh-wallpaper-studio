@@ -269,7 +269,7 @@ export class Surface {
       this.engine=new ClassicRenderer(ctx)
     }
   }
-  draw(d: Design, width: number, height: number, seconds = 0, now = new Date(),top?:TopView,interaction?:Impulse) {
+  draw(d: Design, width: number, height: number, seconds = 0, now = new Date(),top?:TopView,interaction?:Impulse,framing=false) {
     if(this.lost || width<1 || height<1) return
     const program=d
     const frames=playlist(program)
@@ -315,9 +315,9 @@ export class Surface {
     this.frame=clipCamera(top?d:base,this.layer,seconds,ratio,fraction)
     if(this.engine instanceof ClassicRenderer)this.frame.tilt=0
     this.current=top?topCamera(d.layout,this.layer,this.frame,width/height,top,ratio):this.frame
-    const cut=frames&&!top?atJoin(frames,at.index,at.local):undefined
-    const ramp=frames?cut?.ramp:!top&&(d.cuts?.length||d.script||d.move==='track')?curtain(d,seconds):undefined
-    const fx=fields(top?undefined:clipMotion(d,seconds,fraction,interaction),ramp)
+    const cut=frames&&!top&&!framing?atJoin(frames,at.index,at.local):undefined
+    const ramp=frames?cut?.ramp:!top&&(d.cuts?.length||d.framing||d.script||d.move==='track')?curtain(d,seconds):undefined
+    const fx=fields(top||framing?undefined:clipMotion(d,seconds,fraction,interaction),ramp)
     const alpha=cut?.opacity??1
     const finish=top?{...d,relief:0}:alpha<1?{...d,relief:d.relief*alpha,strength:d.strength*alpha}:d
     this.engine.paint(finish,this.layer,this.current,paper(d,seconds,frames,cut),fx)

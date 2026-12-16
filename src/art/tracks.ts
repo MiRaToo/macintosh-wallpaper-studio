@@ -1,9 +1,10 @@
+import { validFraming, type Framing } from './framing'
 import { MOVES, type Design } from './design'
 import { EFFECTS, POINTERS, motionFrame, type Impulse } from './motion'
 
 export const lanes=['move','cameraSpeed','effect','pointer'] as const
 export type Lane=typeof lanes[number]
-export type Cut={ [K in Lane]:{lane:K;at:number;value:NonNullable<Design[K]>} }[Lane]
+export type Cut={ [K in Lane]:{lane:K;at:number;value:NonNullable<Design[K]>;framing?:Framing} }[Lane]
 export const maxCuts=32
 
 // Clip positions are fractions of the shot. Resizing a shot preserves
@@ -13,6 +14,7 @@ export function validCuts(cuts:unknown):cuts is Cut[]{
   const last=new Map<Lane,number>()
   return cuts.every(c=>{
     if(!c||!Number.isFinite(c.at)||c.at<=0||c.at>=1||c.at<=(last.get(c.lane)??0))return false
+    if(c.framing!==undefined&&(c.lane!=='move'||!validFraming(c.framing)))return false
     last.set(c.lane,c.at)
     switch(c.lane){
       case 'move':return typeof c.value==='string'&&c.value!=='tour'&&Object.hasOwn(MOVES,c.value)
@@ -44,7 +46,7 @@ export function editAt(d:Design,fraction:number,patch:Partial<Design>){
     const at=clipAt(d,lane,fraction).at
     if(!at)continue
     const i=cuts.findIndex(c=>c.lane===lane&&c.at===at)
-    cuts[i]={lane,at,value:next[lane]} as Cut
+    cuts[i]={...cuts[i],lane,at,value:next[lane]} as Cut
     delete next[lane]
   }
   return {...d,cuts,...next}

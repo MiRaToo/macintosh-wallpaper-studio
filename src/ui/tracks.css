@@ -17,7 +17,7 @@
 .sequencing .editor>div,.sequencing .editor>section{flex-shrink:0}
 .sequencing .editor-heading h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(min-width:961px){
-  .workspace.sequencing{--monitor:clamp(295px,calc(100dvh - 535px),58dvh);margin-block:16px;gap:16px}
+  .workspace.sequencing{margin-block:16px;gap:16px}
   .sequencing .stage:not(.is-full){grid-column:1;grid-row:1;width:100%;height:var(--monitor);aspect-ratio:auto}
   .sequencing .editor{height:var(--monitor);overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable}
   .sequencing .property-tabs{position:sticky;top:calc(-1 * var(--pad));z-index:3;background:#fff;padding-top:8px}
@@ -91,3 +91,73 @@
 }
 .clip-toolbar .track-tip{font-size:12px;color:var(--muted);margin-left:12px}
 @media(max-width:960px){.clip-toolbar .track-tip{display:none}}
+
+/* The two separators occupy the gutters; resizing never covers the image. */
+.divider,.layout-button{display:none}
+@media(min-width:961px){
+  .workspace.sequencing{
+    --sidebar:clamp(292px,var(--sidebar-size,25vw),min(48%,560px));
+    --monitor:clamp(230px,var(--stage-size,clamp(305px,100dvh - 505px,58dvh)),82dvh);
+    grid-template-columns:minmax(0,1fr) var(--sidebar);
+    position:relative
+  }
+  .workspace.sequencing.dock-left{grid-template-columns:var(--sidebar) minmax(0,1fr)}
+  .sequencing.dock-left .stage:not(.is-full){grid-column:2}
+  .sequencing.dock-left .editor{grid-column:1}
+  .divider{display:flex;position:absolute;z-index:5;touch-action:none}
+  .divider-width{top:0;right:var(--sidebar);width:16px;height:var(--monitor);cursor:col-resize}
+  .dock-left .divider-width{right:auto;left:var(--sidebar)}
+  .divider-height{top:var(--monitor);left:0;height:16px;width:100%;cursor:row-resize}
+  .divider::before{content:'';height:40px;width:4px;background:#d2d2da;border-radius:2px}
+  .divider-height::before{height:4px;width:56px}
+  .divider:hover::before,.divider:active::before{background:#7b71ce}
+  .workspace .divider:active{transform:none}
+  .clip-toolbar .layout-button{display:flex}
+}
+.workspace-options{width:262px;display:grid;gap:14px;font-size:13px}
+.workspace-options .binary{width:100%}
+.workspace-options .binary button{gap:5px}
+.workspace-options small,.editor-heading .property-time{color:var(--muted);font-size:12px}
+.dense .track-workspace .track-row,.dense .track-workspace .lane-name{height:21px}
+.dense .track-workspace .row-preset{height:37px}
+.dense .track-workspace .row-transition{height:17px}
+.dense .track-workspace .scene-tile small{display:none}
+.dense .end-grip:after{top:9px;bottom:9px}
+.sequencing .lane-move{background:repeating-linear-gradient(130deg,#f5f6fa 0px 5px,#ebedf4 5px 6px)}
+.motion-clip{cursor:grab;touch-action:none;padding-inline:12px}
+.motion-clip:active{cursor:grabbing}
+.lens-edge{position:absolute;width:12px;height:100%;top:0;z-index:2;touch-action:none;cursor:ew-resize}
+.lens-end{translate:-100% 0}
+.lens-edge:after{content:'';width:3px;height:48%;border-radius:2px;background:#7794cc}
+.lens-edge:hover:after,.lens-edge:active:after{background:#304878}
+.lane-move .cut-handle{width:6px;z-index:3}
+.lane-move .cut-handle:after{left:1.5px}
+.loop-region{position:absolute;top:22px;bottom:0;pointer-events:none;border-inline:1px solid #6756d6;background:#7b65df0c;border-top:3px solid #6756d6}
+.framing{display:grid;gap:12px;min-width:0}
+.framing .small-link[aria-pressed=true]{color:#6858ce}
+.framing .row{gap:5px}
+.framing .binary.frame-keys{width:50%}
+.framing-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.number-box{font-size:12px;display:grid;gap:4px;color:#64646d;min-width:0}
+.number-box span{display:flex;align-items:center;background:var(--well);border-radius:7px;padding:0 7px;outline:1px solid transparent}
+.number-box span:focus-within{outline-color:#8277df;background:#fcfbff}
+.number-box input{outline:none!important;width:100%;border:0;min-width:0;padding:0;height:30px;color:var(--ink);background:transparent;font-size:13px;font-variant-numeric:tabular-nums}
+.clip-pager{display:flex;align-items:center;gap:3px;font-size:12px}
+.clip-pager button{width:23px;height:24px;background:var(--well);border-radius:6px}
+.clip-pager svg{width:14px}
+.clip-pager span{margin-left:3px}
+.frame-guides{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,transparent 33.2%,#fff8 33.33%,transparent 33.5%,transparent 66.5%,#fff8 66.66%,transparent 66.8%),linear-gradient(transparent 33.1%,#fff8 33.33%,transparent 33.55%,transparent 66.4%,#fff8 66.66%,transparent 66.9%)}
+.frame-hint{position:absolute;top:14px;left:50%;translate:-50% 0;font-size:12px;padding-inline:14px;gap:5px}
+@media(max-width:1210px){.clip-toolbar .track-tip{display:none}}
+.lens-mode{flex-wrap:wrap;gap:6px;font-size:13px}
+.lens-mode select{background:var(--well);border:0;border-radius:7px;padding:6px 10px;font:inherit;color:inherit;cursor:pointer}
+.lens-mode details{width:100%}
+.lens-mode summary{cursor:pointer;color:var(--muted);padding:6px 0}
+.frame-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.frame-actions button{font-size:12px;gap:4px;height:29px;border-radius:7px;background:var(--well)}
+.frame-actions svg{width:13px;height:13px}
+.frame-actions button:hover:not(:disabled){background:#e8e5fc;color:#5444b0}
+@media(max-width:960px){.clip-toolbar .layout-button{display:none}}
+.motion-clip.narrow{padding:0;font-size:0;min-width:3px}
+.lens-start.outside{translate:-100% 0}
+.lens-end.outside{translate:0 0}

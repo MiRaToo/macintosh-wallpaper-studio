@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Framing, type CameraTools } from './Framing'
 import { join, schedule, transitions, type Focus, type Transition } from '../art/timeline'
+import { framingAt, type Framing as FramingData } from '../art/framing'
 import { clipAt, type Lane } from '../art/tracks'
 import { sceneName } from '../art/playlist'
 import { actionName } from './SceneActions'
@@ -14,7 +16,7 @@ import { Lens, Playback, type MotionChange } from './MotionControls'
 import { Popover } from '@base-ui/react/popover'
 
 type Props={
-  focus:Focus;inspect:(key:Focus)=>void;frames?:Design[];index:number;previewJoin:()=>void;fraction:number
+  cameraTools:CameraTools;focus:Focus;inspect:(key:Focus)=>void;frames?:Design[];index:number;previewJoin:()=>void;fraction:number
   design:Design; edit:Edit; reset:()=>void; randomize:()=>void
   palette:()=>void; library:(id?:string,dynamic?:boolean)=>void; motion:MotionChange
 }
@@ -51,16 +53,18 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
   </Popup>
 }
 
-export default function Editor({focus,inspect,frames,index,previewJoin,fraction,design:d,edit,reset,randomize,palette,library,motion}:Props) {
+export default function Editor({cameraTools,focus,inspect,frames,index,previewJoin,fraction,design:d,edit,reset,randomize,palette,library,motion}:Props) {
+  const [copied,copy]=useState<FramingData>()
   const panels={preset:'画面',move:'镜头',action:'动作',pointer:'互动',effect:'特效',transition:'转场'}
   const panel=focus==='cameraSpeed'?'move':focus
   const aside=useRef<HTMLElement>(null)
-  useLayoutEffect(()=>{if(aside.current)aside.current.scrollTop=0},[panel,index])
+  useLayoutEffect(()=>{if(aside.current)aside.current.scrollTop=0},[focus,index])
   const current=frames?.[index]
   const length=shotLength(d)
   const boundary=frames&&join(frames,index)
   const offset=frames?schedule(frames).spans[index].start:0
   const cut=current&&['move','cameraSpeed','effect','pointer'].includes(focus)?clipAt(current,focus as Lane,fraction):null
+  const interval=current&&focus==='move'?framingAt(current,fraction):undefined
   const from=(d.actionIn??0)*length,to=(d.actionOut??1)*length
   const label=(t:number)=>Number(t.toFixed(2))+' 秒'
   const icons=selectedIcons(d)
@@ -77,7 +81,8 @@ export default function Editor({focus,inspect,frames,index,previewJoin,fraction,
   return <aside ref={aside} className="editor" aria-label="自定义壁纸">
     <div className="row editor-heading">
       <h2>{current?(index+1)+' · '+sceneName(current):'自定义'}</h2>
-      <button className="small-link" onClick={reset}><RotateCcw size={15}/>重置</button>
+      {panel==='preset'?<button className="small-link" onClick={reset}><RotateCcw size={15}/>重置画面</button>:
+        <small className="property-time">{label(length)}</small>}
     </div>
     <div className="property-tabs" role="group" aria-label="属性分类">
       {(Object.keys(panels) as (keyof typeof panels)[]).filter(key=>frames||key!=='transition').map(key=>
@@ -161,8 +166,13 @@ export default function Editor({focus,inspect,frames,index,previewJoin,fraction,
     </section>
     <button className="button random" onClick={randomize}><Shuffle size={17}/>随机生成</button>
     </div>:<section className="motion-panel editor-motion" key={panel}>
-      {cut&&<small>编排位置 · {label(offset+cut.at*length)} – {label(offset+cut.end*length)}</small>}
-      {panel==='move'&&<Lens design={d} change={motion}/>}
+      {cut&&<small>编排位置 · {label(offset+(interval?.start??cut.at)*length)} – {label(offset+(interval?.end??cut.end)*length)}</small>}
+      {current&&panel==='move'&&<div className="binary equal camera-sections">
+        <button aria-pressed={focus==='move'} onClick={()=>inspect('move')}>运镜与取景</button>
+        <button aria-pressed={focus==='cameraSpeed'} onClick={()=>inspect('cameraSpeed')}>速度与曲线</button>
+      </div>}
+      {panel==='move'&&<Lens design={d} change={motion} section={current?(focus==='move'?'move':'speed'):'all'}/>}
+      {current&&focus==='move'&&<Framing {...cameraTools} copied={copied} copy={copy}/>}
       {panel==='action'&&actionName(d)&&<div className="motion-group">
         <div className="row"><h4>幕内动作区间</h4><small>{label(to-from)}</small></div>
         <Range label="开始" min={0} max={Math.max(0,to-.1)} step={.1} unit=" 秒" value={Number(from.toFixed(2))}

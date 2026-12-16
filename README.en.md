@@ -20,7 +20,11 @@ The editor and Mac plug-in use Simplified Chinese. The labels below match what y
 
 Open **单幕预设 → 互动** to play any of the six interactive scenes separately. **六幕示例** loads a two-minute example. **加入编排** adds the current design to your playlist. In **轮播编排**, add presets or saved single scenes, reorder them, and adjust each duration. The arrow keys jump between scenes.
 
-Use **播放** for typing, selection, pointer gestures, and animated speaker patterns. The speaker follows an animation cycle without sampling audio. HTML retains live interaction. Video renders the automatic choreography.
+Use **动作** for typing, selection, pointer gestures, and animated speaker patterns. The speaker follows an animation cycle without sampling audio. HTML retains live interaction. Video renders the automatic choreography.
+
+On desktop, drag the workspace dividers to resize the preview and inspector. Under **工作区** (Workspace), dock the inspector on either side or choose compact tracks. These preferences stay in the browser.
+
+Trim the edges of a camera clip and drag its center to move it. In **镜头 → 运镜与取景** (Camera → Framing), choose **起点** or **终点** to drag the corresponding view in the preview and adjust its zoom. The camera holds the opening and closing poses outside the trimmed range. Use **循环选段** to loop the move, or copy and paste its poses and relative timing across scenes.
 
 The timeline spans the entire sequence. Drag a preset to reorder it or drag its right edge to set its duration from 1 to 600 seconds. Drag the transition icon to adjust the overlap around a cut. Select a clip to open its settings in the inspector. Use the ruler and **分割** (Split) to edit individual clips for camera movement, speed, effects, and pointer interaction. Drag boundaries to retime clips. Open **场景动作** (Scene Action) to customize text, draw a path for replay, or set volume and drag targets.
 

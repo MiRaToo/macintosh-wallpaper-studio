@@ -1,4 +1,5 @@
 import { cameraPosition, flowing, cameraProgress, easing, progressAt, PALETTES, period, type Design, type Layout, type Palette } from './design'
+import { framingAt, interpolate, moveProgress, poseProgress } from './framing'
 import { lensTravel, resolveClips } from './tracks'
 import { tracking } from './story'
 import { type Plane } from './compose'
@@ -122,11 +123,27 @@ export type Camera = ReturnType<typeof camera>
 
 export function clipCamera(base:Design,plane:Plane,seconds:number,ratio:number,fraction:number):Camera{
   const d=resolveClips(base,fraction)
-  if(!base.cuts?.some(c=>c.lane==='cameraSpeed'))return camera(d,plane,seconds,ratio)
-  const start=base.cameraSpeed??1
-  const travel=lensTravel(base,fraction)
-  if(d.move==='track')return tracking(d,seconds,ratio,plane.span,.5-start/2+travel)
-  return camera({...d,cameraSpeed:1},plane,(start/2+travel)*period(d),ratio)
+  const rates=base.cuts?.some(c=>c.lane==='cameraSpeed')
+  const edited=base.framing||base.cuts?.some(c=>c.framing)
+  if(!rates&&!edited)return camera(d,plane,seconds,ratio)
+  const speed=base.cameraSpeed??1
+  let travel=lensTravel(base,fraction)
+  let offset
+  if(edited){
+    const {clip,start,end,data}=framingAt(base,fraction)
+    const [a,b]=data.source??[clip.at,clip.end]
+    const u=moveProgress(base,start,end,fraction)
+    // Preserve the source path when a trimmed move is split across speed cuts.
+    const first=lensTravel(base,a)
+    travel=first+(lensTravel(base,b)-first)*u
+    offset=interpolate(data.from,data.to,poseProgress(base,a,b,u))
+    const source=a+(b-a)*u
+    seconds=(.5+Math.min(source,.99999999))*period(d)
+  }
+  const lens=!rates?camera(d,plane,seconds,ratio):
+    d.move==='track'?tracking(d,seconds,ratio,plane.span,.5-speed/2+travel):
+      camera({...d,cameraSpeed:1},plane,(speed/2+travel)*period(d),ratio)
+  return offset?{...lens,x:lens.x+offset.x,y:lens.y+offset.y,span:lens.span*100/offset.zoom}:lens
 }
 
 export function pointOnPlane(cam: Camera, dx: number, dy: number) {

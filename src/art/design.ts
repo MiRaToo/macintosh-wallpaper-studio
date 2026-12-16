@@ -1,3 +1,4 @@
+import { validFraming, type Framing } from './framing'
 import { transitions, type Transition } from './timeline'
 import { validCuts, type Cut } from './tracks'
 import type { SceneEffect, PointerEffect } from './motion'
@@ -80,6 +81,7 @@ export type Design = {
   sequence?:Design[]
   solo?:boolean
   cuts?:Cut[]
+  framing?:Framing
   transition?:Transition
   transitionSeconds?:number
   actionRepeat?:number
@@ -269,7 +271,7 @@ export function randomDesign(previous: Design): Design {
 export const shotLength=(d:Design)=>d.shot??(d.move==='tour'?20:d.move==='slide'?90:32)
 export const playlist=(d:Design)=>d.solo?undefined:d.sequence
 export const period = (d:Design) => (playlist(d)?.reduce((sum,frame)=>sum+shotLength(frame),0)??(shotLength(d)*(d.move==='tour'?6:1)))/d.speed
-export const cameraLoop=(d:Design)=>playlist(d)||d.cuts?.length||d.script||d.move==='track'?period(d):period(d)/(d.cameraSpeed||1)
+export const cameraLoop=(d:Design)=>playlist(d)||d.cuts?.length||d.framing||d.script||d.move==='track'?period(d):period(d)/(d.cameraSpeed||1)
 export const wrap=(n:number)=>n-Math.floor(n)
 export const cameraPosition=(d:Design,seconds:number)=>(d.cameraOffset??0)+seconds/period(d)*(d.cameraSpeed??1)
 export const cameraProgress=(d:Design,seconds:number)=>wrap(cameraPosition(d,seconds))
@@ -310,6 +312,7 @@ export function validDesign(value: unknown): value is Design {
      (d.transitionSeconds!==undefined&&!between(d.transitionSeconds,.1,600))||
      (d.actionRepeat!==undefined&&(!Number.isInteger(d.actionRepeat)||!between(d.actionRepeat,1,100)))||
      (d.autoAction!==undefined&&typeof d.autoAction!=='boolean'))return false
+  if(d.framing!==undefined&&!validFraming(d.framing))return false
   if(d.cuts!==undefined&&(!validCuts(d.cuts)||d.move==='tour'))return false
   if(!between(d.actionIn===undefined?0:d.actionIn,0,1)||!between(d.actionOut===undefined?1:d.actionOut,0,1)||
     (d.actionIn??0)>=(d.actionOut??1))return false
