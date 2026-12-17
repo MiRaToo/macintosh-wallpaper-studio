@@ -1,0 +1,89 @@
+/* Position handles belong to the image, never to its letterboxing. */
+.mouse-overlay{position:absolute;inset:0;touch-action:none;user-select:none;cursor:crosshair}
+.mouse-overlay svg{position:absolute;inset:0;width:100%;height:100%;fill:none;pointer-events:none}
+.mouse-overlay button,.mouse-overlay i{
+  position:absolute;translate:-50% -50%;border-radius:50%;width:23px;height:23px;line-height:1;
+  font-size:11px;font-weight:650;font-variant-numeric:tabular-nums;touch-action:none;cursor:grab;
+  background:#29243e;color:white;border:1.5px solid white;box-shadow:0 1px 4px #1412255c
+}
+.mouse-overlay button[aria-pressed=true],.mouse-overlay button:hover{
+  background:#6350cb;outline:2px solid #24185e;z-index:1
+}
+.mouse-overlay button:active{cursor:grabbing}
+.mouse-overlay i{width:13px;height:13px;pointer-events:none;background:#fff3;border:2px solid white;outline:1px solid #251650}
+/* Keep the transport outside the image while placing points at the edges. */
+.stage:has(.mouse-overlay) .viewport{bottom:46px}
+.stage:has(.mouse-overlay) .floating-bar{inset:auto 0 0;height:46px;background:#ffffffeb;padding-inline:10px}
+.stage:has(.mouse-overlay) .glass{height:32px;min-width:32px}
+.mouse-tabs,.mouse-cue-bar,.mouse-event-picker{display:flex;align-items:center;gap:4px;min-width:0}
+.mouse-tabs{background:var(--well);border-radius:9px;padding:3px}
+.mouse-tabs button,.mouse-cue-bar button,.mouse-event-picker :is(button,select),.create-path{
+  flex:1;height:27px;font:inherit;font-size:12px;border:0;border-radius:6px;white-space:nowrap;color:var(--ink)
+}
+.mouse-tabs button[aria-pressed=true]{color:#5845b3;background:white;box-shadow:0 1px 3px #20124f1f;font-weight:600}
+.mouse-tabs button:nth-child(2){flex:1.45}
+.mouse-tabs button:last-child:nth-child(4){flex:none;width:28px}
+.mouse-tabs button svg,.mouse-event-picker svg{width:14px;height:14px}
+.mouse-cue-bar button,.mouse-event-picker :is(button,select){background:var(--well)}
+.mouse-cue-bar button[aria-pressed=true]{color:#88451b;background:#fcebdc;font-weight:600}
+.mouse-event-picker button{flex:none;width:26px}
+.mouse-event-picker select{padding-inline:6px;min-width:0;font-variant-numeric:tabular-nums;cursor:pointer}
+.create-path{flex:none;display:flex;align-items:center;gap:5px;background:#eeeaff;color:#5442ac;font-weight:550}
+:is(.mouse-tabs,.mouse-cue-bar,.mouse-event-picker) button:enabled:hover,.create-path:hover{background:#e8e5fc;color:#5444b0}
+.mouse-event-picker button:last-child:enabled:hover{background:#feebee;color:#a23443}
+.mouse-times>span{font-size:12px;color:var(--muted);align-self:center}
+.mouse-scope,.mouse-scope .small-link{font-size:12px}
+.mouse-scope{display:flex;justify-content:space-between}
+.mouse-scope>span{font-variant-numeric:tabular-nums;color:var(--muted)}
+/* Buttons occupy the upper edge, leaving the lower diamonds editable. */
+.lane-pointer .mouse-marker,.lane-pointer .mouse-drag{
+  position:absolute;z-index:6;top:-1px;height:12px;touch-action:none;cursor:ew-resize
+}
+.mouse-marker{width:15px;translate:-50% 0}
+.mouse-marker:before{content:'';border-radius:50%;background:#fff;box-shadow:0 0 0 1px #984f25;width:7px;height:7px}
+.mouse-marker.double:before{box-shadow:inset 0 0 0 1.5px #fff,0 0 0 1.5px #984f25;background:#984f25}
+.mouse-marker.drag:before{border-radius:2px}
+.mouse-marker[aria-pressed=true]:before,.mouse-marker:hover:before{
+  background:#b04f18;box-shadow:0 0 0 1px white,0 0 0 2px #984f25
+}
+.lane-pointer .mouse-drag{z-index:5;cursor:grab}
+.mouse-drag:before{content:'';background:#b25e29;height:3px;width:100%}
+.mouse-drag:active{cursor:grabbing}
+.mouse-marker.release{translate:-50% 0}
+@container inspector (height < 440px){
+  .editor .panel-pointer .clip-values{gap:6px}
+  .editor .panel-pointer .clip-values>small{display:none}
+  .mouse-tabs button,.mouse-cue-bar button,.mouse-event-picker :is(button,select){height:24px}
+}
+.mouse-presets{display:flex;align-items:center;gap:6px}
+.mouse-presets select{min-width:0;flex:1;cursor:pointer;border:1px solid var(--hairline);border-radius:7px;padding:3px 6px;height:28px;font:inherit;font-size:12px;color:var(--ink);background:white}
+.create-path{min-height:28px}
+.mouse-presets button{height:28px;white-space:nowrap;font-size:12px;gap:4px;background:var(--well);border-radius:7px;padding-inline:8px}
+.mouse-presets button:hover{background:#eeeaff;color:#5442ac}
+.mouse-presets svg{color:#be3d45;width:14px;height:14px}
+.mouse-recorder{width:960px}
+.mouse-recorder canvas{display:block;margin:10px auto 12px;border-radius:8px;touch-action:none;user-select:none}
+.mouse-recorder canvas[data-stage=playing]{cursor:none}
+.record-info{display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;font-variant-numeric:tabular-nums}
+.mouse-recorder:has([data-stage=recording]) .record-info{color:#a93346}
+.mouse-recorder .dialog-footer .small-link{margin-right:auto}
+@media(max-width:460px){
+  .mouse-recorder .dialog-footer .button{min-width:0;padding-inline:9px}
+  .mouse-recorder .dialog-footer{gap:5px}
+}
+@container inspector (height < 365px) and (width >= 490px){
+  .editor .framing .binary.mouse-modes{grid-template-columns:.65fr repeat(3,minmax(0,1fr));gap:2px}
+  .editor .framing .binary.mouse-modes button{font-size:12px;padding-inline:0;white-space:nowrap}
+}
+.mouse-overlay.cue-overlay button{background:#8d451d}
+.mouse-overlay.cue-overlay button:is(:hover,[aria-pressed=true]){outline-color:#663217;background:#b05520}
+.mouse-overlay.cue-overlay svg{opacity:.56}
+.mouse-overlay[data-dense=true] button:not(:hover,:focus,:first-of-type,:last-of-type,[aria-pressed=true]){
+  width:12px;height:12px;color:transparent;font-size:0
+}
+.mouse-presets .hold-point svg{color:inherit;width:12px}
+.mouse-presets button:disabled{pointer-events:none}
+@container inspector (width < 300px) or (490px <= width < 635px){
+  .mouse-presets .hold-point svg{display:none}
+  .mouse-presets button{padding-inline:5px}
+}

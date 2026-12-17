@@ -1,6 +1,7 @@
 import type { Design, Ratio } from './design'
-import { classicSequence } from './playlist'
-import type { Score } from './score'
+import { classicSequence, demoDesign } from './playlist'
+import { templatePath } from './mouseTemplates'
+import { regions, type Score } from './score'
 
 export function keyframeExample(ratio:Ratio){
  const [icons,volume,write,,paint]=classicSequence(ratio)
@@ -25,4 +26,22 @@ export function keyframeExample(ratio:Ratio){
    pointer:[{start:0,end:60,keys:[{at:0,value:'ripple'},{at:.10,value:'scatter'},{at:.2,value:'operate'},{at:1,value:'operate'}]}]
  }
  return {sequence,score}
+}
+
+// Use the same editable regions as the inspector. No demo-only playback
+// code, and the original two-minute live/automatic example stays intact.
+export function mouseExample(ratio:Ratio='16:9'):Design{
+  const demo=demoDesign(ratio)
+  const sequence=demo.sequence!.map(frame=>({...frame,shot:5,transitionSeconds:.5}))
+  const pointer=regions(sequence,undefined,'pointer').map((r,i)=>{
+    const kind=i===0?'click':'scene'
+    const next=templatePath(sequence,undefined,r,r.start,kind)
+    if(!next)return r
+    if(!i){
+      next.keys.forEach(k=>{k.value='ripple'})
+      next.mouse!.trail=true
+    }
+    return next
+  })
+  return {...demo,sequence,score:{pointer}}
 }

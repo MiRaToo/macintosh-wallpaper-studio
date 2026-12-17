@@ -1,3 +1,6 @@
+import { atlasWidth, atlasHeight, cursorPixels, cursorPaint, paintClassicCursor, type CursorPaint } from './cursorPaint'
+import { cursorFrame, pointerImpulse } from './mouse'
+import { MouseReplay, scenePoint } from './mouseScene'
 import { activeControls, atRegion, sample } from './score'
 import { atJoin, projectTime } from './timeline'
 import { locate, sceneSeconds } from './playlist'
@@ -74,7 +77,7 @@ class GLRenderer {
     gl.linkProgram(program)
     if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program)||'Program error')
     gl.useProgram(program)
-    for(const key of ['singlePanel','viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','curtain','pointerField']) {
+    for(const key of ['singlePanel','viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','curtain','pointerField','cursorRect','clickRing']) {
       this.uniforms[key]=gl.getUniformLocation(program,key)
     }
     const position = gl.getAttribLocation(program,'position')
@@ -82,6 +85,15 @@ class GLRenderer {
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1, 3,-1, -1,3]),gl.STATIC_DRAW)
     gl.enableVertexAttribArray(position)
     gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,atlasWidth,atlasHeight,0,gl.RGBA,gl.UNSIGNED_BYTE,cursorPixels())
+    gl.uniform1i(gl.getUniformLocation(program,'cursorAtlas'),1)
+    gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
@@ -105,7 +117,7 @@ class GLRenderer {
     if(fresh)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,data)
     else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data)
   }
-  paint(d: Design, plane: Plane, cam: Camera, shades: Shades,fx:Fields) {
+  paint(d: Design, plane: Plane, cam: Camera, shades: Shades,fx:Fields,cursor?:CursorPaint) {
     const {gl,uniforms:u}=this
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
     gl.viewport(0,0,w,h)
@@ -120,6 +132,10 @@ class GLRenderer {
     gl.uniform3f(u.curtain,ramp?.dx??0,ramp?.dy??0,ramp?.progress??1)
     gl.uniform2f(u.sweep,fx.dissolve,fx.wave)
     gl.uniform4f(u.pointerField,fx.x,fx.y,fx.radius,fx.power)
+    if(cursor){
+      gl.uniform4f(u.cursorRect,cursor.x,cursor.y,cursor.pitch,cursor.sprite)
+      gl.uniform4f(u.clickRing,cursor.ringX,cursor.ringY,cursor.radius,cursor.opacity)
+    }else gl.uniform4f(u.cursorRect,0,0,0,0)
     gl.uniform3fv(u.paper,shades.base)
     gl.uniform3fv(u.light,shades.light)
     gl.uniform3fv(u.ink,shades.ink)
@@ -167,7 +183,7 @@ class ClassicRenderer {
       }
     return path
   }
-  paint(d: Design,plane: Plane,cam: Camera,shades: Shades,fx:Fields) {
+  paint(d: Design,plane: Plane,cam: Camera,shades: Shades,fx:Fields,cursor?:CursorPaint) {
     const {ctx:c}=this,{width:w,height:h}=c.canvas
     const scale = w/cam.span
     const gradient=c.createLinearGradient(0,0,w*.03,h)
@@ -186,6 +202,7 @@ class ClassicRenderer {
     const moving=fx.transition || fx.dissolve!==-2 || fx.wave!==-2 || fx.power!==0
     c.fill(moving ? movingPath(plane,cam,w,h,d.gap/200,fx) : this.paths(plane,cam,scale,w,h,d.gap/200))
     c.restore()
+    if(cursor)paintClassicCursor(c,cursor)
   }
 }
 
@@ -194,8 +211,10 @@ export class Surface {
   private key = ''
   private layer?: Plane
   private input?:Gesture
+  private replay=new MouseReplay()
   private contact?:number
   private tick=-1
+  private lastScore?:Design['score']
   private scene?:Design
   private currentIndex=-1
   private lastPhase=0
@@ -212,11 +231,7 @@ export class Surface {
     if(!box.width)return
     const dx=(e.clientX-box.left-box.width/2)/box.width
     const dy=(e.clientY-box.top-box.height/2)/box.width
-    const p=pointOnPlane(cam,dx,dy)
-    const wrap=(n:number,w:number)=>Math.floor(((n+w/2)%w+w)%w)
-    const padding=layer.padding??0
-    const point:[number,number]=[wrap(p.x+cam.x,layer.map.width),wrap(p.y+cam.y,layer.map.height)-padding]
-    return {point,dx,dy}
+    return scenePoint(layer,cam,dx,dy)
   }
   get pointer(){return this.currentPointer}
   private currentPointer:Design['pointer']
@@ -224,7 +239,7 @@ export class Surface {
     if(!this.scene||!e.isPrimary||this.pointer!=='operate')return false
     const location=this.eventPoint(e)
     if(!location)return false
-    const {point,dx,dy}=location
+    const {point,target}=location
     const down=e.type==='pointerdown'
     const pen=this.scene.layout==='paint'&&insidePaper(point)
     if(this.scene.layout==='paint'){
@@ -233,8 +248,6 @@ export class Surface {
     }
     if(down?e.button!==0:e.pointerId!==this.contact)return pen&&e.type==='pointermove'
     if(down){
-      const target=this.pick(dx,dy)
-      if(target)target.top-=this.layer?.padding??0
       const g=gesture(this.scene.layout,point,target,this.input)
       if(!g)return false
       this.input=g
@@ -285,7 +298,17 @@ export class Surface {
     const fraction=frames?at.local/shotLength(d):actionTime(d,seconds)/20
     if(!top)d=resolveClips(base,fraction)
     const artwork=d
-    if(score?.pointer)d={...d,...activeControls({pointer:score.pointer},time)}
+    const pointer=score?.pointer&&atRegion(score.pointer,time)
+    let cursor=cursorFrame(pointer,time)
+    const controls=score?.pointer&&activeControls({pointer:score.pointer},time)
+    const scripted=!!(frames&&score?.pointer&&this.replay.prepare(frames,score,at.index))
+    if(controls)d={...d,...controls}
+    if(cursor)d={...d,showCursor:false}
+    if(scripted){
+      // Keep typing until a selection starts. Other built-in gestures would
+      // fight the authored drag or erase the paint from its previous stroke.
+      d={...d,script:true,...(d.layout==='write'?{selectText:false}:{autoAction:false})}
+    }
     const phase=d.script?fraction*20:0
     if(this.scene&&(phase<this.lastPhase||this.currentIndex!==at.index||this.scene!==base||d.pointer!==this.currentPointer||top))this.resetGesture()
     this.currentPointer=d.pointer??'ripple'
@@ -296,19 +319,26 @@ export class Surface {
     if(top&&d.script)d={...d,script:false}
     const t=top?0:seconds
     const stamp=top?new Date(Math.floor(now.getTime()/60000)*60000):now
-    const key = Object.values(pose(d,stamp,t)).join(',')+'|'+patternKey(d.script===artwork.script?artwork:d,stamp,t,ratio)+(this.engine instanceof ClassicRenderer?'/'+d.gap:'')
+    const classic=this.engine instanceof ClassicRenderer
+    const key=[Object.values(pose(d,stamp,t)).join(','),patternKey(artwork,stamp,t,ratio),
+      d.script,d.showCursor,d.autoAction,d.selectText,classic?d.gap:''].join('|')
     if(this.key!==key || !this.layer) {
       this.layer=compose(d,stamp,t,ratio)
       this.tick=-1
     }
+    this.frame=frames&&score&&(score.move||score.cameraSpeed)?scoreCamera(frames,score,time,d,this.layer,ratio):clipCamera(top?d:base,this.layer,seconds,ratio,fraction)
+    if(classic)this.frame.tilt=0
+    this.current=top?topCamera(d.layout,this.layer,this.frame,width/height,top,ratio):this.frame
     let changed=this.key!==key
     if(this.layer.perform){
       // Quantize real shot time, so a two-minute action has 2,880
       // updates instead of stretching the original 480 samples.
       const samples=Math.max(480,Math.ceil(shotLength(d)*24))
-      const tick=Math.floor(fraction*samples)
-      if(tick!==this.tick){
-        changed=this.layer.perform(tick*20/samples,stamp,this.input)||changed
+      const tick=scripted?time:Math.floor(fraction*samples)
+      if(tick!==this.tick||scripted&&this.lastScore!==score){
+        const gesture=this.input??(scripted?this.replay.sample(this.layer,time,classic):undefined)
+        changed=this.layer.perform(Math.floor(fraction*samples)*20/samples,stamp,gesture)||changed
+        this.lastScore=score
         this.tick=tick
       }
     }
@@ -317,12 +347,10 @@ export class Surface {
     const {canvas}=this
     if (canvas.width !== width) canvas.width = width
     if (canvas.height !== height) canvas.height = height
-    this.frame=frames&&score&&(score.move||score.cameraSpeed)?scoreCamera(frames,score,time,d,this.layer,ratio):clipCamera(top?d:base,this.layer,seconds,ratio,fraction)
-    if(this.engine instanceof ClassicRenderer)this.frame.tilt=0
-    this.current=top?topCamera(d.layout,this.layer,this.frame,width/height,top,ratio):this.frame
     const cut=frames&&!top&&!framing?atJoin(frames,at.index,at.local):undefined
     const ramp=frames?cut?.ramp:!top&&(d.cuts?.length||d.framing||d.script||d.move==='track')?curtain(d,seconds):undefined
-    const motion=top||framing?undefined:clipMotion(d,seconds,fraction,interaction)
+    const pulse=d.pointer==='operate'||d.pointer==='off'?undefined:pointerImpulse(pointer,time,cursor,interaction)
+    const motion=top||framing?undefined:clipMotion(d,seconds,fraction,pulse)
     if(motion&&score?.effect){
       const r=atRegion(score.effect,time)
       motion.effect=r?.effect??'off'
@@ -331,7 +359,15 @@ export class Surface {
     const fx=fields(motion,ramp)
     const alpha=cut?.opacity??1
     const finish=top?{...d,relief:0}:alpha<1?{...d,relief:d.relief*alpha,strength:d.strength*alpha}:d
-    this.engine.paint(finish,this.layer,this.current,paper(d,seconds,frames,cut),fx)
+    let sprite:CursorPaint|undefined
+    if(cursor){
+      if(d.pointer==='operate')cursor=this.replay.fit(cursor,this.layer,time,ratio,this.current,classic)
+      const {point}=scenePoint(this.layer,this.current,cursor.x/100-.5,(cursor.y/100-.5)/ratio)
+      const icon=d.layout==='paint'&&insidePaper(point)?'pen':
+        d.layout==='write'&&point[0]>=50&&point[0]<=201&&point[1]>=60&&point[1]<=155?'text':'arrow'
+      sprite=cursorPaint(cursor,icon,width,height)
+    }
+    this.engine.paint(finish,this.layer,this.current,paper(d,seconds,frames,cut),fx,sprite)
   }
   pick(dx:number,dy:number){
     if(!this.current||!this.layer?.placements)return

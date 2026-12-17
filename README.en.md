@@ -22,6 +22,10 @@ Open **单幕预设 → 互动** to play any of the six interactive scenes separ
 
 Use **动作** for typing, selection, pointer gestures, and animated speaker patterns. The speaker follows an animation cycle without sampling audio. HTML retains live interaction. Video renders the automatic choreography.
 
+**Pointer paths and timed clicks in 2.0.** In the single-scene inspector, choose **互动 → 打开鼠标示例** for a 30-second editable example. The offline build includes the same demo in `dist/Macintosh-Mouse.html`. Select a **鼠标互动** (Pointer) clip and click **添加鼠标路径**. Drag A and B in the paused preview. Seek and click the image for additional waypoints. **点击与拖动** lets you add single clicks, double clicks and drags. Move the round markers independently of the diamond position keys. Drag the bar to shift a gesture or edit its press and release times to 0.01 seconds. Press **C** during playback to add a click at the playhead.
+
+Use **录制鼠标** to perform the movement in a local preview. Space ends the take and plays it back. **使用录制** replaces only the recorded interval. Scene templates can draw a check mark, select text, adjust the volume or drag a file into the trash. These actions run inside the artwork and are included in video, HTML and the 2.0 screensaver. Trimming a preset preserves the timeline scale. Click **适配** to fit the new duration.
+
 On desktop, the preview and timeline share the left side and the inspector uses the full height on the right. Open **工作区** (Workspace) to swap sides, choose a full-width timeline or a full-height preview, or condense the inspector and tracks independently. Drag a divider to resize a pane or double-click it to reset. Each layout remembers its dimensions in this browser. A wider inspector arranges settings in two columns.
 
 Drag a number up to increase it or down to decrease it. Hold **Shift** for larger changes or **Option / Alt** for fine control. Press **Esc** to cancel. A single Undo reverts the entire drag. Click a numeric field to type a value, or step through values with the arrow keys. You can also drag the preview speed, top-view zoom percentage and sequence timecode vertically.

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject, type CSSProperties } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Check, ChevronDown, Expand, Gauge, Grid2X2, Heart, Maximize, Minimize, Monitor, Pause, Play, Plus, Smartphone, Square } from 'lucide-react'
-import type { PreviewRange } from './trackTools'
+import MouseOverlay from './MouseOverlay'
+import type { PreviewRange, Tools } from './trackTools'
 import { atTime, projectTime } from '../art/timeline'
 import { limit, type FramingPoint } from '../art/framing'
 import { atRegion, type Region } from '../art/score'
@@ -19,7 +20,7 @@ import { useScrub } from './NumberInput'
 import TopBar from './TopBar'
 
 type Props={
-  navigate:()=>void;loop?:PreviewRange;framing?:{label:string;point:FramingPoint;pan:(x:number,y:number)=>void;finish:()=>void}
+  pointerTools?:Tools; navigate:()=>void;loop?:PreviewRange;framing?:{label:string;point:FramingPoint;pan:(x:number,y:number)=>void;finish:()=>void}
   seekVersion:number; onSegment:(segment:Design|Region|undefined)=>void; program:Design; onScene:(index:number)=>void; design:Design; edit:Edit; motion:MotionChange; playing:boolean; active:boolean; toggle:()=>void
   elapsed:RefObject<number>; liked:boolean; like:()=>void
   editIcon:(id?:string)=>void
@@ -88,7 +89,7 @@ function Timeline({design,elapsed,paint}:Pick<Props,'design'|'elapsed'>&{paint:(
   </div>
 }
 
-export default function Preview({program,navigate,loop,framing,seekVersion,onSegment,onScene,design,edit,motion,playing,active,toggle,elapsed,liked,like,editIcon,topView,setTopView}:Props) {
+export default function Preview({program,pointerTools,navigate,loop,framing,seekVersion,onSegment,onScene,design,edit,motion,playing,active,toggle,elapsed,liked,like,editIcon,topView,setTopView}:Props) {
   const scrubSpeed=useScrub({value:design.speed,min:.25,max:4,step:.25,change:speed=>motion({speed}),format:n=>'播放 '+n+'×'})
   const cover = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -116,6 +117,9 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
   const shown=useMemo<Design>(()=>editingTour?{...design,move:'wander',cameraOffset:0}:topView?design:program,[editingTour,design,topView,program])
   const [boardWidth,boardHeight]=boardDimensions(design.layout,1)
   const repeating=design.layout==='plain'||design.layout==='scatter'||design.layout==='grid'
+  const editPath=!!(pointerTools?.r&&!pointerTools.r.mouse?.hidden&&pointerTools.mouseTab!=='reaction'&&
+    !topView&&!large&&!playing&&active)
+  const guideOnly=editPath&&pointerTools?.mouseTab==='path'
   const mode=topView?' top-view'+(repeating?' repeat-view':''):''
 
   useLayoutEffect(()=>{
@@ -258,7 +262,7 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
         }else clip=undefined
       }
       surface.draw(d,width,height,editingTour?0:elapsed.current,undefined,topView?{...latestView.current,guide}:undefined,
-        playing&&active&&!topView&&!drag.current?pulse.sample():undefined,!!framing)
+        playing&&active&&!topView&&!drag.current?pulse.sample():undefined,!!framing||guideOnly)
       if(!topView || !surface.current || !surface.frame || !width || !height)return
       const cam=surface.current
       const map=surface.tile
@@ -327,10 +331,10 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
       document.removeEventListener('visibilitychange',restart)
       c.removeEventListener('webglcontextrestored',restart)
     }
-  },[playing,active,elapsed,large,topView,guide,editingTour,loop,!!framing])
+  },[playing,active,elapsed,large,topView,guide,editingTour,loop,!!framing,guideOnly])
 
   function targetAt(e:ReactPointerEvent<HTMLCanvasElement>) {
-    if(framing||shown.move==='tour' || (!topView&&engine.current?.pointer==='operate'&&playing) || large || e.shiftKey)return
+    if(framing||playing&&pointerTools&&!topView||shown.move==='tour' || (!topView&&engine.current?.pointer==='operate'&&playing) || large || e.shiftKey)return
     const b=e.currentTarget.getBoundingClientRect()
     return engine.current?.pick((e.clientX-b.left-b.width/2)/b.width,(e.clientY-b.top-b.height/2)/b.width)
   }
@@ -355,6 +359,7 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
   function begin(e:ReactPointerEvent<HTMLCanvasElement>) {
     if(operate(e))return
     if(e.button===0)reactTo(e)
+    if(!topView&&playing&&pointerTools&&!e.shiftKey)return
     const camera=engine.current?.current
     if(!camera || drag.current || e.button!==0 || !e.isPrimary || large) return
     const box=e.currentTarget.getBoundingClientRect()
@@ -417,6 +422,7 @@ export default function Preview({program,navigate,loop,framing,seekVersion,onSeg
         onPointerDown={begin} onPointerMove={pan} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
         onPointerLeave={()=>{if(!drag.current)highlight()}} onDoubleClick={topView?undefined:enlarge}/>
       {framing&&<div className="frame-guides"/>}
+      {editPath&&pointerTools&&<MouseOverlay tools={pointerTools}/>}
       {topView && <>
         {guide&&<svg className="frame-path" aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none">
           <path ref={framePath} fillRule="evenodd" vectorEffect="non-scaling-stroke"/>

@@ -17,7 +17,7 @@ import { Lens, Playback, type MotionChange } from './MotionControls'
 import { Popover } from '@base-ui/react/popover'
 
 type Props={
-  tracks?:Tools;focus:Focus;inspect:(key:Focus)=>void;frames?:Design[];index:number;previewJoin:()=>void
+  tryMouseExample:()=>void;addMouseScene:()=>void;tracks?:Tools;focus:Focus;inspect:(key:Focus)=>void;frames?:Design[];index:number;previewJoin:()=>void
   design:Design; edit:Edit; reset:()=>void; randomize:()=>void
   palette:()=>void; library:(id?:string,dynamic?:boolean)=>void; motion:MotionChange
 }
@@ -54,7 +54,7 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
   </Popup>
 }
 
-export default function Editor({tracks,focus,inspect,frames,index,previewJoin,design:d,edit,reset,randomize,palette,library,motion}:Props) {
+export default function Editor({tryMouseExample,addMouseScene,tracks,focus,inspect,frames,index,previewJoin,design:d,edit,reset,randomize,palette,library,motion}:Props) {
   const [copied,copy]=useState<Partial<Record<Lane,Region>>>({})
   const panels={preset:'画面',move:'镜头',cameraSpeed:'速度',action:'动作',pointer:'互动',effect:'特效',transition:'转场'}
   const panel=focus
@@ -177,6 +177,10 @@ export default function Editor({tracks,focus,inspect,frames,index,previewJoin,de
       </div>}
       {panel==='action'&&!actionName(d)&&!icons.some(i=>isDynamic(i.id))&&<small>从图案库添加动态图案，或选择文稿、画板、桌面和控制面板来编辑场景动作。</small>}
       {(panel==='action'||(!current&&(panel==='effect'||panel==='pointer')))&&<Playback design={d} change={motion} section={panel}/>}
+      {!frames&&panel==='pointer'&&<>
+        <button className="create-path" onClick={addMouseScene}><Plus size={14}/>将本幕加入编排，编辑鼠标路径</button>
+        <button className="small-link" title="打开 30 秒编排，可撤销" onClick={tryMouseExample}>打开鼠标示例</button>
+      </>}
       {current&&panel==='effect'&&<div className="row spectrum-row">本幕光谱循环<Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>motion({spectrum})}/></div>}
       {panel==='transition'&&boundary&&frames&&<>
         <div className="row"><h4>接到{index===frames.length-1?'开头':'下一幕'}</h4><button className="small-link" onClick={previewJoin}>试播转场</button></div>

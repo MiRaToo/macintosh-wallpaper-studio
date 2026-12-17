@@ -34,7 +34,7 @@ async function check(frame:HTMLIFrameElement){
     }
   }
   async function click(name:string){
-    const b=Array.from(doc.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')===name||b.textContent?.trim()===name)
+    const b=Array.from(doc.querySelectorAll<HTMLButtonElement>('button')).filter(b=>!b.closest('.preset-filter')).find(b=>b.getAttribute('aria-label')===name||b.textContent?.trim()===name)
     if(!b)throw Error('找不到「'+name+'」')
     b.click()
     await pause()
@@ -46,6 +46,21 @@ async function check(frame:HTMLIFrameElement){
     slider.dispatchEvent(new win.Event('input',{bubbles:true}))
     await pause()
   }
+  function field(name:string){
+    const input=doc.querySelector<HTMLInputElement>('input[aria-label="'+name+'"]')
+    if(!input)throw Error('找不到数值「'+name+'」')
+    return input
+  }
+  async function setNumber(name:string,value:number){
+    const input=field(name)
+    input.focus()
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value')!.set!.call(input,String(value))
+    input.dispatchEvent(new win.Event('input',{bubbles:true}))
+    await pause()
+    input.blur()
+    await pause()
+    if(Math.abs(Number(field(name).value)-value)>.001)throw Error(name+' 未正确保存')
+  }
   let count=0
   await until('.editor')
   for(const name of ['画面','镜头','速度','动作','互动','特效']){
@@ -54,6 +69,34 @@ async function check(frame:HTMLIFrameElement){
   }
   await click('跨幕示例')
   await until('.clip-editor')
+  await click('画面')
+  const width=()=>doc.querySelectorAll('.scene-tile')[1].getBoundingClientRect().width
+  const before=width()
+  for(const length of [22,8,12]){
+    await setNumber('预设时长数值',length)
+    if(Math.abs(width()-before)>.1)throw Error('修改预设时长改变了标尺的比例')
+  }
+  report.value+='通过预设延长、缩短与时间轴比例检查\n'
+  await click('互动')
+  await click('添加鼠标路径')
+  await click('起点')
+  await setNumber('指针 X',10)
+  await click('终点')
+  await setNumber('指针 X',90)
+  await seek(10)
+  const x=field('指针 X').value
+  await click('点击与拖动')
+  await click('添加单击')
+  await setNumber('点击时间',8.35)
+  await seek(10)
+  await click('路径')
+  if(field('指针 X').value!==x)throw Error('点击动作改变了路径')
+  await click('点击与拖动')
+  await click('添加拖动')
+  await setNumber('松开时间',11.75)
+  await setNumber('按下时间',10.78)
+  if(!el('.mouse-marker.click')||!el('.mouse-drag'))throw Error('时间轴缺少鼠标动作标记')
+  report.value+='通过路径、独立点击和拖动时刻检查\n'
   for(const mode of ['左右分栏','通栏时间轴','竖屏预览']){
     await click('工作区布局')
     await until('.layout-picker')
@@ -77,6 +120,13 @@ async function check(frame:HTMLIFrameElement){
       for(const name of ['画面','镜头','速度','动作','互动','特效','转场']){
         await click(name)
         verify(name)
+        if(name==='互动'){
+          for(const tab of ['路径','响应','点击与拖动']){
+            await click(tab)
+            verify(tab)
+          }
+          await click('路径')
+        }
       }
       await seek(35)
       await click('动作')

@@ -3,7 +3,8 @@ import { NumberInput } from './NumberInput'
 import { toast } from 'sonner'
 import { Repeat, ChevronLeft, ChevronRight, Copy, ClipboardPaste, ArrowLeftRight, RotateCcw, DiamondPlus, DiamondMinus, Trash2, Plus } from 'lucide-react'
 import { MOVES } from '../art/design'
-import { EFFECTS, POINTERS } from '../art/motion'
+import MousePanel from './MousePanel'
+import { EFFECTS } from '../art/motion'
 import { neutral, type FramingPoint } from '../art/framing'
 import { keyBounds, keyTime, minTime, sample, type Region } from '../art/score'
 import { names, type Tools } from './trackTools'
@@ -121,11 +122,7 @@ export function TrackPanel({tools:t,copied,copy}:{tools:Tools;copied?:Region;cop
         <Range label="扫过进度" min={0} max={100} unit="%" value={Number((v as number).toFixed(1))} change={value=>t.editKey(value,'phase')}/>
         <small>0% 到 100% 扫过全屏。添加中间帧可暂停或反向扫过。</small>
       </>}
-      {lane==='pointer'&&<>
-        <div className="binary">{Object.entries(POINTERS).map(([value,label])=>
-          <button key={value} aria-pressed={v===value} onClick={()=>t.editKey(value,undefined,simple)}>{label}</button>)}</div>
-        <small>加帧后可切换交互模式，保持到下一帧。点「循环选段」在播放中试用。</small>
-      </>}
+      {lane==='pointer'&&<MousePanel tools={t}/>}
       <div className={'frame-actions'+(lane==='move'?' with-pose':'')}>
         <button title="复制本段参数和关键帧" aria-label={lane==='move'?'复制取景':'复制参数'} onClick={()=>{copy(r);toast.success('已复制'+name+'和关键帧')}}><Copy/>复制</button>
         <button title="粘贴参数和关键帧" aria-label={lane==='move'?'粘贴取景':'粘贴参数'} disabled={!copied} onClick={()=>copied&&t.change({...copied,start,end})}><ClipboardPaste/>粘贴</button>

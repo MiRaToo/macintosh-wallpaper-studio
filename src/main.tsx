@@ -9,9 +9,9 @@ import type { Artwork } from './art/document'
 import { type Focus, atTime, join, projectTime } from './art/timeline'
 import { NumericEdit } from './ui/NumberInput'
 import { useWorkspace } from './ui/Workspace'
-import { keyframeExample } from './art/example'
-import { trackTools, type PreviewRange } from './ui/trackTools'
-import { fitScore, sample, type Region } from './art/score'
+import { keyframeExample, mouseExample } from './art/example'
+import { trackTools, type MouseTab, type PreviewRange } from './ui/trackTools'
+import { fitScore, regions, sample, type Region } from './art/score'
 import type { FramingPoint } from './art/framing'
 import { actionTime } from './art/story'
 import { clipAt, editAt, resolveClips } from './art/tracks'
@@ -20,13 +20,15 @@ import Header from './ui/Header'
 import Preview from './ui/Preview'
 import Editor from './ui/Editor'
 import Sequence from './ui/Sequence'
-import { locate, scenePreset, sceneSeconds, seekScene } from './art/playlist'
+import { enablePath } from './art/mouse'
+import { asScene, locate, scenePreset, sceneSeconds, seekScene } from './art/playlist'
 import Palette from './ui/Palette'
 import Library from './ui/Library'
 import Collection from './ui/Collection'
 import Export from './ui/Export'
 import './style.css'
 import './ui/workspace.css'
+import './ui/mouse.css'
 
 type Sheet = 'collection' | 'export' | 'palette' | 'library' | null
 function App(){
@@ -36,6 +38,7 @@ function App(){
   const [loop,repeat]=useState<PreviewRange>()
   const elapsed=useRef(0)
   const frames=playlist(program)
+  const [mouseTab,setMouseTab]=useState<MouseTab>('path')
   const [focus,inspect]=useState<Focus>('preset')
   const [position,setPosition]=useState(0)
   const index=frames?Math.min(position,frames.length-1):0
@@ -114,6 +117,31 @@ function App(){
     setPosition(locate(next,seconds).index)
     replace(next,title)
   }
+  function tryMouseExample(){
+    const next=mouseExample(program.ratio)
+    change(next,seekScene(next,0,0))
+    setTopView(false)
+    play(false)
+    inspect('pointer')
+    setMouseTab('path')
+  }
+  function addMouseScene(){
+    const i=program.sequence?.length??0
+    if(i>=24){toast('编排已满 24 幕，移除一幕后可加入当前预设。');return}
+    const frames=[...(program.sequence??[]),asScene(program)]
+    const score=fitScore(program.score,frames,program.sequence)
+    const time=frames.slice(0,i).reduce((sum,f)=>sum+shotLength(f),0)
+    const pointer=regions(frames,score,'pointer').map(r=>Math.abs(r.start-time)<1e-6?enablePath(r):r)
+    const next={sequence:frames,solo:false,score:{...score,pointer}}
+    clearPreview()
+    elapsed.current=seekScene({...program,...next},i,0)
+    setPosition(i)
+    setTopView(false)
+    play(false)
+    inspect('pointer')
+    setMouseTab('path')
+    editProgram(next)
+  }
   function applyPreset(n:number) {
     const base={...scenePreset(n,design.ratio),custom:design.custom}
     if(frames)update(frames.map((f,i)=>i===index?base:f),index)
@@ -188,7 +216,7 @@ function App(){
       (['paintText','text','volumeFrom','volumeTo','actionRate','slideAngle','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
     edit(patch,group)
   }
-  const tracks=frames?trackTools(frames,program.score,focus,projectTime(frames,elapsed.current,program.speed),
+  const tracks=frames?trackTools(frames,program.score,focus,()=>projectTime(frames,elapsed.current,program.speed),playing,
     (score,group)=>editProgram({score},group),
     (lane,t,pose)=>{
       const p=atTime(frames,t)
@@ -201,7 +229,7 @@ function App(){
       seek(p.index,p.fraction,true)
       repeat({start:range.start,end:range.end})
       play(true)
-    },loop):undefined
+    },loop,mouseTab,setMouseTab):undefined
   function selectTab(key:Focus){
     if(loop)play(false)
     clearPreview()
@@ -290,7 +318,7 @@ function App(){
     <main className={'container workspace'+workspace.className+(frames?' sequencing':'')} style={workspace.style}>
       {workspace.dividers}
       <div className="viewer">
-        <Preview navigate={clearPreview} program={program} loop={loop} framing={framing&&point&&tracks?{
+        <Preview pointerTools={focus==='pointer'?tracks:undefined} navigate={clearPreview} program={program} loop={loop} framing={framing&&point&&tracks?{
           label:tracks.k===0?'起点':tracks.k===framing.keys.length-1?'终点':'关键帧 '+(tracks.k+1),
           point,finish:()=>setKeyframe(undefined),
           pan:(x,y)=>tracks.editKey({...point,x,y},'pan'+tracks.k)
@@ -311,7 +339,7 @@ function App(){
           onPicking={setPicking} program={program} index={index} saved={items} update={update}
           solo={()=>change({...raw,speed:program.speed,ratio:program.ratio,solo:true,score:program.score,sequence:program.sequence},localTime())} selectPreset={applyPreset}/>
       </div>
-      <Editor design={design} tracks={tracks} focus={focus==='transition'&&!frames?'preset':focus}
+      <Editor tryMouseExample={tryMouseExample} addMouseScene={addMouseScene} design={design} tracks={tracks} focus={focus==='transition'&&!frames?'preset':focus}
         inspect={key=>{selectTab(key);if(frames)play(false)}} frames={frames} index={index}
         previewJoin={()=>{
           if(!frames)return

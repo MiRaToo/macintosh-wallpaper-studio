@@ -1,6 +1,10 @@
-import { PRESETS, RATIOS, preset, dimensions, period, type Design, type Ratio } from '../src/art/design'
+import { PRESETS, RATIOS, preset, dimensions, period, flowing, type Design, type Ratio } from '../src/art/design'
+import { addCue } from '../src/art/mouse'
+import { newRegion, regions } from '../src/art/score'
+import { classicSequence, seekScene } from '../src/art/playlist'
+import { templatePath } from '../src/art/mouseTemplates'
 import { Surface } from '../src/art/surface'
-import { homeView } from '../src/art/camera'
+import { homeView, movieCamera } from '../src/art/camera'
 import { letterIcon, textRows, fontRange, sizedText } from '../src/art/typography'
 import { compose } from '../src/art/compose'
 import { readArtworkFile } from '../src/art/document'
@@ -58,7 +62,17 @@ async function test() {
     layer.draw(art,960,540,period(art),new Date(fixed))
     const end=sample(view)
     if(art.cameraSpeed!==0)check(difference(start,second)>1,'动画没有变化 '+n)
-    check(difference(start,end)<.5,'循环端点不同 '+n)
+    if(flowing(art)){
+      // Live one-way pans keep travelling past a period. The encoder
+      // retraces that axis to close the recorded loop (see output.ts).
+      layer.draw(art,960,540,period(art)+.001,new Date(fixed))
+      check(difference(end,sample(view))<.5,'连续平移发生跳变 '+n)
+      const movie={...art,...movieCamera(art,0)}
+      layer.draw(movie,960,540,0,new Date(fixed))
+      check(difference(start,sample(view))<.5,'平移导出起点偏移 '+n)
+      layer.draw(movie,960,540,period(movie),new Date(fixed))
+      check(difference(start,sample(view))<.5,'平移视频循环端点不同 '+n)
+    }else check(difference(start,end)<.5,'循环端点不同 '+n)
     const plane=compose(art,new Date(fixed))
     layer.draw(art,960,540,0,new Date(fixed),homeView)
     const top=layer.current!
@@ -122,6 +136,30 @@ async function test() {
       check(difference(plain,read({...still,pointer},true))>.08,'鼠标反馈未生效 '+pointer)
     }
     check(difference(plain,read({...still,pointer:'off'},true))===0,'关闭互动后仍在移动')
+    const r=newRegion('pointer',0,8)
+    const click=addCue(r,3,'click')!
+    const stamped=(withClick:boolean,seconds:number)=>{
+      const edit={...still,sequence:[{...still,shot:8}],score:{pointer:[withClick?click:r]}}
+      surface.draw(edit,640,360,seekScene(edit,0,seconds/8),now)
+      return sample(surface.canvas,320,180)
+    }
+    check(difference(stamped(true,2.97),stamped(false,2.97))===0,'单击提前出现')
+    check(difference(stamped(true,3.1),stamped(false,3.1))>.08,'定时单击未触发')
+    const scenes=classicSequence('16:9')
+    const pointer=regions(scenes,undefined,'pointer').map((region,i)=>templatePath(scenes,undefined,region,i*20+10,'scene')!)
+    const program={...still,sequence:scenes,score:{pointer}}
+    for(const [i,frame] of scenes.entries()){
+      const state=(f:number)=>{
+        surface.draw(program,640,360,seekScene(program,i,f),now)
+        return surface.tile!.data.slice()
+      }
+      const before=state(.1),after=state(.83)
+      check(before.some((n,j)=>n!==after[j]),'场景操作无效 '+frame.layout)
+      state(.45)
+      check(!state(.83).some((n,j)=>n!==after[j]),'重播结果不同 '+frame.layout)
+      check(!state(.1).some((n,j)=>n!==before[j]),'倒拖未复位 '+frame.layout)
+    }
+    line('通过 '+surface.mode+' 定时单击、六幕互动和倒拖重播检查')
     line('通过 '+surface.mode+' 消散、波浪、指针反馈和顶视图隔离检查')
   }
   for(const [art,kind,side] of [[preset(0),'png',5120],[preset(1,'16:10'),'jpg',3840],[preset(2,'9:19.5'),'png',1920]] as const) {

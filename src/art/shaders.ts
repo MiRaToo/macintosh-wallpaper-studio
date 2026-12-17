@@ -1,3 +1,5 @@
+import { tileSize, atlasWidth, atlasHeight } from './cursorPaint'
+
 export const VERTEX = `
 attribute vec2 position;
 void main(){gl_Position = vec4(position,0.,1.);}
@@ -22,6 +24,9 @@ uniform vec2 sweep;
 uniform vec3 curtain;
 uniform vec4 pointerField;
 uniform sampler2D pattern;
+uniform sampler2D cursorAtlas;
+uniform vec4 cursorRect;
+uniform vec4 clickRing;
 
 vec4 sampleMap(vec2 p) {
   if(singlePanel && (any(lessThan(p,vec2(0.)))||any(greaterThanEqual(p,plane))))return vec4(0.);
@@ -112,6 +117,22 @@ void main(){
   float weight = (finish.y + bevel + glint) * shape;
   vec3 color = mix(bg,pigment,clamp(weight+shadow*(1.-shape*.96),0.,1.));
   float grain = fract(52.982*fract(dot(screen,vec2(.06711056,.00583715))));
-  gl_FragColor = vec4(color+(grain-.5)*.0065,1.);
+  color += (grain-.5)*.0065;
+  if(cursorRect.z>0.){
+    if(clickRing.w>0.){
+      float d=abs(length(screen-clickRing.xy)-clickRing.z);
+      float edge=max(1.,cursorRect.z*.9);
+      float stroke=max(.5,cursorRect.z*.5);
+      color=mix(color,vec3(.09),.6*clickRing.w*(1.-smoothstep(edge-.5,edge+.5,d)));
+      color=mix(color,vec3(1.),clickRing.w*(1.-smoothstep(stroke-.5,stroke+.5,d)));
+    }
+    vec2 spriteCell=floor((screen-cursorRect.xy)/cursorRect.z);
+    if(all(greaterThanEqual(spriteCell,vec2(0.)))&&all(lessThan(spriteCell,vec2(${tileSize}.)))){
+      vec2 start=vec2(mod(cursorRect.w,3.),floor(cursorRect.w/3.))*${tileSize}.;
+      vec4 sprite=texture2D(cursorAtlas,(start+spriteCell+.5)/vec2(${atlasWidth}.,${atlasHeight}.));
+      color=mix(color,sprite.rgb,sprite.a);
+    }
+  }
+  gl_FragColor = vec4(color,1.);
 }
 `

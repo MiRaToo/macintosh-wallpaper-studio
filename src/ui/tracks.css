@@ -28,7 +28,8 @@
 .track-labels>small,.ruler{height:26px;position:relative;font-size:11px;line-height:20px;color:var(--muted);font-variant-numeric:tabular-nums}
 .ruler span{position:absolute;font-size:10px}
 .ruler span:after{content:'';position:absolute;left:0;top:19px;background:#a2a2aa;width:1px;height:7px}
-.ruler::before{content:'';position:absolute;inset:auto 0 0;height:4px;background:repeating-linear-gradient(to right,#d7d7dd 0 1px,transparent 1px 12px)}
+.ruler::before{content:'';position:absolute;inset:auto 0 0;height:4px;background:repeating-linear-gradient(to right,#d7d7dd 0 1px,transparent 1px var(--tick,12px))}
+.timeline-tail{position:absolute;inset:0 0 0 auto;background:#ffffffa1;border-left:1px dashed #b9b7c6;z-index:2;cursor:ew-resize}
 .ruler input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0;touch-action:none}
 .ruler:focus-within{outline:1px solid #787bd9;outline-offset:-1px;border-radius:4px}
 .track-row,.lane-name{position:relative;height:var(--lane-height,28px)}

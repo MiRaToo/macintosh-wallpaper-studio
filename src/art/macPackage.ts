@@ -4,7 +4,7 @@ import { artworkName } from './artworkName'
 // Apple's ditto ZIP entries, file permissions and signature byte-for-byte.
 const instructions=(file:string)=>`Macintosh Studio · Mac 屏保
 
-安装或更新至 1.9
+安装或更新至 2.0
 插件使用本地签名，未经 Apple 公证。若不确定来源，可直接用浏览器播放同包的 HTML。
 1. 解压后双击 Macintosh-Studio.saver，按提示安装或替换旧版。
    若仅提示 Apple 无法验证，关闭提示。仅在确认来源可信后，于一小时内打开
@@ -17,7 +17,7 @@ const instructions=(file:string)=>`Macintosh Studio · Mac 屏保
 管理多份作品
 从工坊导出「动态网页」时可填写作品名称。在屏保选项中可一次选择多个网页，
 用「当前作品」切换并保存。名称相同时不同作品会自动编号。「移除」会从列表中
-移除所选作品，保留原文件。已安装旧版插件的用户需先更新到本包中的 1.9 版。
+移除所选作品，保留原文件。已安装旧版插件的用户需先更新到本包中的 2.0 版。
 系统屏保会自动播放，并在你移动鼠标或按键时退出。想体验鼠标互动，直接在浏览器打开
 ${file}，双击或按 F 全屏，空格暂停，按 [ 和 ] 调速，按 0 恢复原速。
 

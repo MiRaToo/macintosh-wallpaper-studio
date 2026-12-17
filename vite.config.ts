@@ -2,10 +2,11 @@ import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { standaloneDocument } from './src/art/document'
-import { demoDesign } from './src/art/playlist'
+import { mouseExample } from './src/art/example'
+import { demoDesign, seekScene } from './src/art/playlist'
 
 function thirdPartyNotices() {
   const lock=JSON.parse(readFileSync('package-lock.json','utf8')) as {
@@ -58,10 +59,9 @@ export default defineConfig({
         for (const file of Object.keys(bundle.metafile.inputs)) this.addWatchFile(resolve(file))
         player=bundle.outputFiles[0].text
         if(native){
-          const template=resolve('mac/build/Macintosh-Live.html')
-          mkdirSync(resolve('mac/build'),{recursive:true})
-          writeFileSync(template,standaloneDocument(demoDesign(),0,player))
-          execFileSync('/bin/sh',['mac/build.sh',template],{stdio:'inherit'})
+          execFileSync('/bin/sh',['mac/build.sh','-'],{
+            input:standaloneDocument(demoDesign(),0,player),stdio:['pipe','inherit','inherit']
+          })
           return 'export default '+JSON.stringify(readFileSync(archive).toString('base64'))
         }
         return 'export default ' + JSON.stringify(player)
@@ -70,6 +70,8 @@ export default defineConfig({
         if(!dir||!player)return
         const demo=standaloneDocument(demoDesign(),0,player)
         writeFileSync(resolve(dir,'Macintosh-Live.html'),demo)
+        const mouse=mouseExample()
+        writeFileSync(resolve(dir,'Macintosh-Mouse.html'),standaloneDocument(mouse,seekScene(mouse,0,0),player,'鼠标互动 · 六幕示例'))
         // Keep the old renderer isolated in the comparison page. The
         // editor and standalone player ship only the native bitmap cuts.
         const sheet=await build({
