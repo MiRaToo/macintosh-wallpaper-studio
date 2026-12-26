@@ -1,4 +1,4 @@
-import { Bitmap, type Point } from './bitmap'
+import { Bitmap, sprite, type Point } from './bitmap'
 import type { Placement } from './compose'
 
 // Original 1-bit icons. Derive the idle contours from the filled shapes
@@ -12,27 +12,34 @@ function shape(vertices:Point[]){
       if((y1>y)!==(y2>y))xs.push(x1+(x2-x1)*(y-y1)/(y2-y1))
     }
     xs.sort((a,b)=>a-b)
-    for(let i=0;i<xs.length;i+=2)b.line(Math.round(xs[i]),y,Math.round(xs[i+1]),y)
+    // Include half-cell ties on both sides to keep mirrored edges alike.
+    for(let i=0;i<xs.length;i+=2)b.line(Math.ceil(xs[i]-.5),y,Math.floor(xs[i+1]+.5),y)
   }
-  return b.path([...vertices,vertices[0]])
+  return b
 }
 function contour(b:Bitmap){
   const edge=new Bitmap(b.width,b.height)
-  const offsets=[[2,0],[-2,0],[0,2],[0,-2],[1,1],[1,-1],[-1,1],[-1,-1]]
+  const offsets=[[2,0],[-2,0],[0,2],[0,-2],[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[-1,2],[1,-2],[-1,-2]]
   for(let y=0;y<b.height;y++)for(let x=0;x<b.width;x++)
     if(b.data[b.index(x,y)]&&offsets.some(([dx,dy])=>!b.data[b.index(x+dx,y+dy)]))edge.dot(x,y)
   return edge
 }
-const thumb=shape([[8,12],[12,8],[15,1],[17,0],[20,2],[20,6],[18,11],[27,11],[29,13],[29,16],[26,26],[24,28],[12,28],[8,26]])
-  .fill(0,11,7,18).dot(3,25,'clear')
-const star=shape([[15,0],[20,10],[30,11],[22,19],[24,30],[15,25],[6,30],[8,19],[0,11],[10,10]])
+const thumb=shape([[9,12],[13,8],[16,0],[19,0],[21,2],[21,6],[19,11],[27,11],[29,13],
+  [29,16],[26,26],[23,29],[14,29],[9,26]])
+  .fill(0,12,8,16).fill(1,11,6,18)
+const star=shape([[14,1],[16,1],[20,9],[29,11],[30,12],[30,13],[22,20],[24,28],
+  [22,30],[15,26],[8,30],[6,28],[8,20],[0,13],[0,12],[1,11],[10,9]])
 function coin(on:boolean){
-  const b=new Bitmap(29,29).circle(14,14,14,'ink',true)
+  // Sample at pixel centres with a half-cell outer radius. All four
+  // extremes end in the same short arc instead of a single raised dot.
+  const b=new Bitmap(29,29)
+  for(let y=0;y<29;y++)for(let x=0;x<29;x++){
+    const r=Math.hypot(x-14,y-14)
+    if(r<14.5&&(r>=12.25||on&&r<10.75))b.dot(x,y)
+  }
   const f=on?'clear':'ink'
-  if(on)b.circle(14,14,11,'clear')
-  else b.circle(14,14,12,'clear',true)
-  return b.line(8,9,20,7,f).line(8,10,20,8,f).fill(13,9,2,13,f)
-    .fill(8,12,13,2,f).fill(8,13,2,6,f).fill(19,13,2,7,f).fill(17,18,3,2,f)
+  return b.fill(8,8,8,2,f).fill(15,7,6,2,f).fill(13,9,3,13,f)
+    .fill(8,12,13,2,f).fill(8,14,2,6,f).fill(19,14,2,6,f).fill(17,18,2,2,f)
 }
 export const buttons=[
   {id:'thumb-up',name:'点赞',idle:contour(thumb).glyph(),lit:thumb.glyph()},
@@ -41,6 +48,29 @@ export const buttons=[
 ]
 export const rowY=81
 export const buttonX=(i:number,density:number)=>112+(i-1)*Math.round(50+density*.16)
+
+// Reserve room for the rotated 200 × 108 window, its shadow and the orbit.
+// Keeping the same crop when switching to a fixed shot avoids a zoom jump.
+export function tripleFrame(angle:number,aspect:number){
+  const rad=angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad),squash=.805
+  const w=102*Math.abs(cos)+56*Math.abs(sin)
+  const h=(102*Math.abs(sin)+56*Math.abs(cos))*squash
+  const half=Math.max(w+26,(h+15)*aspect)
+  return {cos,sin,squash,half,roomX:Math.min(32,half-w-8),roomY:Math.min(32,half/aspect-h-6)}
+}
+
+// A connected bowl on the two lowercase b's at the title bar's native size.
+export const tripleTitle=sprite(`
+##.......##..##..##
+##.......##..##..##
+##...........##....
+######...##..##..##
+#######..##..##..##
+##...##..##..##..##
+##...##..##..##..##
+#######..##..##..##
+######...##..##..##
+`).map(row=>row+'..'+row)
 
 // The six small labels stay legible even on players without Chinese fonts.
 const dian=new Bitmap(15,15).fill(6,0,1,6).fill(7,2,7,1).rect(2,5,11,6)
@@ -82,10 +112,17 @@ export function pressButton(point:Point,density:number,start:number,previous?:Tr
   return {slot,start,time:start,before:previous?tripleState({...previous,time:start}).mask:0,hold}
 }
 
+// One continuous annulus, sorted clockwise once for all three indicators.
+const arc:{x:number;y:number;phase:number}[]=[]
+for(let y=-22;y<=22;y++)for(let x=-22;x<=22;x++){
+  const r=Math.hypot(x,y)
+  if(r>=20.5&&r<22.5)arc.push({x,y,phase:(1+Math.atan2(x,-y)/(2*Math.PI))%1})
+}
+arc.sort((a,b)=>a.phase-b.phase)
 function ring(b:Bitmap,x:number,y:number,f:number){
-  for(let i=0;i<=Math.round(f*145);i++){
-    const t=i/145*2*Math.PI
-    for(const radius of [21,22])b.dot(x+Math.round(radius*Math.sin(t)),y-Math.round(radius*Math.cos(t)))
+  for(const p of arc){
+    if(p.phase>f)break
+    b.dot(x+p.x,y+p.y)
   }
 }
 function burst(b:Bitmap,x:number,t:number){

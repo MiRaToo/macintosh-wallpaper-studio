@@ -78,7 +78,7 @@ class GLRenderer {
     gl.linkProgram(program)
     if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program)||'Program error')
     gl.useProgram(program)
-    for(const key of ['singlePanel','viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','curtain','pointerField','cursorRect','clickRing']) {
+    for(const key of ['singlePanel','smoothEdges','viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','curtain','pointerField','cursorRect','clickRing']) {
       this.uniforms[key]=gl.getUniformLocation(program,key)
     }
     const position = gl.getAttribLocation(program,'position')
@@ -124,6 +124,7 @@ class GLRenderer {
     gl.viewport(0,0,w,h)
     gl.uniform2f(u.viewport,w,h)
     gl.uniform1i(u.singlePanel,plane.single?1:0)
+    gl.uniform1i(u.smoothEdges,d.layout==='triple'?1:0)
     gl.uniform2f(u.plane,plane.map.width,plane.map.height)
     gl.uniform2f(u.origin,cam.x,cam.y)
     gl.uniform2f(u.rotation,cam.cos,cam.sin)

@@ -13,6 +13,7 @@ precision highp float;
 uniform vec2 viewport;
 uniform vec2 plane;
 uniform bool singlePanel;
+uniform bool smoothEdges;
 uniform vec2 origin;
 uniform vec2 rotation;
 uniform vec3 ink;
@@ -98,9 +99,16 @@ void main(){
   float dist = max(max(edge.x,edge.y),corner);
   float aa = max(dp.x,dp.y);
   // Integrate the square pixel footprint as it shrinks for thumbnails.
-  vec2 coverage = clamp((.5-gap*.5-abs(cell)+dp)/(2.*dp),0.,1.)
-    + max(vec2(0.),(abs(cell)-.5-gap*.5+dp)/(2.*dp));
+  vec2 adjacent = max(vec2(0.),(abs(cell)-.5-gap*.5+dp)/(2.*dp));
+  vec2 coverage = clamp((.5-gap*.5-abs(cell)+dp)/(2.*dp),0.,1.) + adjacent;
   float inside = mix(1.-smoothstep(-aa,aa,dist), coverage.x*coverage.y, smoothstep(.06,.24,aa));
+  if(smoothEdges && loss==0. && ring==0. && reveal==1.){
+    // A moving edge can cover parts of up to four cells. Use one bilinear
+    // lookup weighted by their visible areas, keeping the gap transparent.
+    vec2 offset=sign(cell)*adjacent/max(coverage,vec2(.00001));
+    bit=sampleMap(floor(p)+.5+offset).r;
+    inside=coverage.x*coverage.y;
+  }
   vec2 drop = vec2(.17,.44);
   vec4 s = sampleMap(p-drop);
   float soft = s.g;

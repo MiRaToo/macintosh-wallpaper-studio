@@ -1,6 +1,6 @@
-import { animateTriple, pressButton, type TriplePress } from './triple'
+import { animateTriple, pressButton, tripleFrame, type TriplePress } from './triple'
 import { Bitmap, type Point } from './bitmap'
-import { period, easing, progressAt, type Design, type Layout } from './design'
+import { cameraProgress, period, easing, progressAt, type Design, type Layout } from './design'
 import { actionPhase } from './tracks'
 import { BY_ID } from './icons'
 import { pixelText, sizedText } from './typography'
@@ -18,6 +18,13 @@ const mix=(a:number,b:number,f:number)=>Math.round(a+(b-a)*f)
 
 export function tracking(d:Design,time:number,aspect:number,span:number,travel?:number){
   const {layout}=d
+  if(layout==='triple'){
+    const {cos,sin,squash,half,roomX,roomY}=tripleFrame(d.angle,aspect)
+    const a=2*Math.PI*progressAt(cameraProgress(d,time),easing(d))
+    // Move in screen space. The two axes never reverse at the same time.
+    const dx=roomX*Math.sin(a),dy=roomY*Math.cos(a)/squash
+    return {x:d.x+dx*cos+dy*sin,y:d.y+dy*cos-dx*sin,span:2*half*100/d.size,cos,sin,squash,tilt:0}
+  }
   const phase=progressAt(actionTime(d,time)/20,easing(d))
   const t=20*clamp(travel===undefined ? .5+(phase-.5)*(d.cameraSpeed??1) : progressAt(clamp(travel),easing(d)))
   // Aim at the active control, keeping the cursor on screen during its
@@ -25,10 +32,6 @@ export function tracking(d:Design,time:number,aspect:number,span:number,travel?:
   const k=t/20-.5
   let x=0,y=0,width=span,sign=1
   switch(layout){
-    case 'triple':{
-      const rad=d.angle*Math.PI/180
-      return {x:d.x,y:d.y,span:span*Math.max(1,aspect*.56)*100/d.size,cos:Math.cos(rad),sin:Math.sin(rad),squash:1,tilt:0}
-    }
     case 'control': x=-14;y=35-4.5*t;width=137;sign=-1;break
     case 'write': x=-26+3.4*t;y=-30+2.9*t;width=162;sign=-1;break
     case 'desktop': x=4+139*(smooth((t-2)/16)-.5);y=27;width=148;break

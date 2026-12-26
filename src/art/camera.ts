@@ -3,6 +3,7 @@ import { regions, regionBefore, atRegion, travel, sample, type Score } from './s
 import { type FramingPoint, framingAt, interpolate, moveProgress, poseProgress } from './framing'
 import { lensTravel, resolveClips } from './tracks'
 import { tracking } from './story'
+import { tripleFrame } from './triple'
 import { type Plane } from './compose'
 
 export type RGB = [number, number, number]
@@ -116,12 +117,25 @@ export function camera(d: Design, plane: Plane, time: number, aspect: number) {
     angle += 3.5*Math.sin(a)
     x += 2 * Math.sin(a*2)
   }
+  // Retain the original head-on framing of older, untilted triple presets.
+  if(d.layout==='triple'&&d.angle!==0&&!plane.stops){
+    const {cos,sin,squash,half}=tripleFrame(angle,aspect)
+    return {x,y,span:2*half*100/(scale*d.size),cos,sin,squash,tilt:0}
+  }
   // Keep a favourite readable on phone crops as well as wide displays.
   const span = view / (scale * d.size / 100)
   const rad = angle*Math.PI/180
   return { span, cos:Math.cos(rad), sin:Math.sin(rad), x,y, squash:d.layout==='triple'?1:.805, tilt:d.layout==='triple'?0:.135 }
 }
 export type Camera = ReturnType<typeof camera>
+
+// Scene-following pans use the action clock. A closed orbit keeps the
+// continuous lens clock through speed changes and split timeline clips.
+function cameraAtTravel(d:Design,plane:Plane,ratio:number,initial:number,travel:number){
+  return d.move==='track'&&d.layout!=='triple'
+    ?tracking(d,0,ratio,plane.span,.5-initial/2+travel)
+    :camera({...d,cameraSpeed:1},plane,(initial/2+travel)*period(d),ratio)
+}
 
 export function clipCamera(base:Design,plane:Plane,seconds:number,ratio:number,fraction:number):Camera{
   const d=resolveClips(base,fraction)
@@ -142,9 +156,7 @@ export function clipCamera(base:Design,plane:Plane,seconds:number,ratio:number,f
     const source=a+(b-a)*u
     seconds=(.5+Math.min(source,.99999999))*period(d)
   }
-  const lens=!rates?camera(d,plane,seconds,ratio):
-    d.move==='track'?tracking(d,seconds,ratio,plane.span,.5-speed/2+travel):
-      camera({...d,cameraSpeed:1},plane,(speed/2+travel)*period(d),ratio)
+  const lens=rates?cameraAtTravel(d,plane,ratio,speed,travel):camera(d,plane,seconds,ratio)
   return offset?{...lens,x:lens.x+offset.x,y:lens.y+offset.y,span:lens.span*100/offset.zoom}:lens
 }
 
@@ -222,9 +234,7 @@ export function scoreCamera(frames:Design[],score:Score,t:number,d:Design,plane:
   const fixed=r.move==='fixed'
   const view={...d,move:r.move==='fixed'||!r.move?'wander' as const:r.move,slideAngle:r.angle,slideReturn:r.returning,
     cameraSpeed:fixed?0:1,ease:r.ease,cameraOffset:fixed?0:d.cameraOffset}
-  const base=view.move==='track'
-    ?tracking(view,0,ratio,plane.span,.5-.5*initial+delta)
-    :camera(view,plane,(.5*initial+delta)*period(view),ratio)
+  const base=fixed?camera(view,plane,0,ratio):cameraAtTravel(view,plane,ratio,initial,delta)
   const point=sample(r,time) as FramingPoint
   return {...base,x:base.x+point.x,y:base.y+point.y,span:base.span*100/point.zoom}
 }

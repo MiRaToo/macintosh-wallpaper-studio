@@ -1,4 +1,4 @@
-import { buttonX, labels, rowY } from './triple'
+import { buttonX, labels, rowY, tripleTitle } from './triple'
 import { digitData, digits, localTime, clockHands } from './clock'
 import { Bitmap, fitGlyph, type Glyph } from './bitmap'
 import { activeIds, aspect, type Design, type Layout, hasText, tourLayouts } from './design'
@@ -230,13 +230,13 @@ function focus(d: Design,now:Date,f:Pose): Plane {
   return {map,span,travel:.65,placements,vacancy}
 }
 
-function frame(b: Bitmap, x: number, y: number, w: number, h: number, title = '') {
+function frame(b: Bitmap, x: number, y: number, w: number, h: number, title: string | Glyph = '') {
   b.fill(x+2,y+2,w,h).fill(x,y,w,h,'clear').rect(x,y,w,h)
   b.rect(x+3,y+3,7,7)
   for (let j = 2; j <= 10; j+=2) b.fill(x+13,y+j,w-16,1)
   b.fill(x+1,y+12,w-2,1)
   if (title) {
-    const glyph = pixelText(title, w - 44, 11)
+    const glyph = typeof title==='string'?pixelText(title, w - 44, 11):title
     if (glyph.length) {
       const l = x + Math.floor((w-glyph[0].length)/2)
       b.fill(l-4,y+1,glyph[0].length+8,11,'clear')
@@ -304,7 +304,7 @@ function desk(d: Design, now: Date, f:Pose): Plane {
   const setting=d.fontSize && (d.layout==='write'||d.layout==='hello'||d.layout==='desktop')
     ? sizedText(d.text,d.letterFace,d.layout,d.fontSize) : undefined
   if(d.layout==='triple'){
-    frame(b,12,29,200,108,'bilibili')
+    frame(b,12,29,200,108,tripleTitle)
     for(let i=0;i<3;i++){
       const x=buttonX(i,d.density)
       markVacancy(i,x,rowY)
