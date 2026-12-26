@@ -306,6 +306,8 @@ function desk(d: Design, now: Date, f:Pose): Plane {
     ? sizedText(d.text,d.letterFace,d.layout,d.fontSize) : undefined
   if(d.layout==='triple'){
     frame(b,12,29,200,108,tripleTitle)
+    // A classic zoom box balances the close box across the striped title bar.
+    b.fill(199,30,12,11,'clear').rect(202,32,7,7).rect(202,32,4,4)
     for(let i=0;i<3;i++){
       const x=buttonX(i,d.density)
       markVacancy(i,x,rowY)

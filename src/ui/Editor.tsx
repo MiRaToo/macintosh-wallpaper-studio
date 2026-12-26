@@ -4,14 +4,14 @@ import { isLane, type Tools } from './trackTools'
 import { join, transitions, type Focus, type Transition } from '../art/timeline'
 import { sceneName } from '../art/playlist'
 import { actionName } from './SceneActions'
-import { SlidersHorizontal, ChevronDown, ChevronRight, Plus, RotateCcw, Shuffle, Check, Pencil } from 'lucide-react'
+import { SlidersHorizontal, ChevronDown, ChevronRight, Plus, RotateCcw, Shuffle, Check, Pencil, Image, Video, Gauge, Clapperboard, MousePointer2, Sparkles, Blend } from 'lucide-react'
 import { shotLength, activeIds, elementOptions, hasText, LAYOUTS, PALETTES, selectedIcons, type Design, type Layout } from '../art/design'
 import { pixelText } from '../art/typography'
 import { Pixel, Range, Popup, FontSize, Toggle } from './parts'
 import { type Edit } from '../state'
 import { TimePixel } from './LiveIcons'
 import { isDynamic } from '../art/actors'
-import { Lens, Playback, type MotionChange } from './MotionControls'
+import { Lens, Playback, WindowSpacing, type MotionChange } from './MotionControls'
 import { Popover } from '@base-ui/react/popover'
 
 type Props={
@@ -54,6 +54,7 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
 
 export default function Editor({tryMouseExample,addMouseScene,tracks,focus,inspect,frames,index,previewJoin,design:d,edit,reset,randomize,palette,library,motion}:Props) {
   const panels={preset:'画面',move:'镜头',cameraSpeed:'速度',action:'动作',pointer:'互动',effect:'特效',transition:'转场'}
+  const symbols={preset:Image,move:Video,cameraSpeed:Gauge,action:Clapperboard,pointer:MousePointer2,effect:Sparkles,transition:Blend}
   const panel=focus
   const aside=useRef<HTMLElement>(null)
   useLayoutEffect(()=>{if(aside.current)aside.current.scrollTop=0},[focus,isLane(focus)?-1:index])
@@ -76,16 +77,24 @@ export default function Editor({tryMouseExample,addMouseScene,tracks,focus,inspe
   return <aside ref={aside} className="editor" aria-label="自定义壁纸">
     <div className="inspector-head">
       <div className="row editor-heading">
-        <h2>{current?(index+1)+' · '+sceneName(current):'自定义'}</h2>
+        <h2>
+          <span className="scene-symbol" style={{background:'linear-gradient(155deg,'+d.palette.light+','+d.palette.base+')',color:d.palette.ink}}>
+            {icons[0]?<Pixel glyph={icons[0].glyph} size={17}/>:<Plus size={15}/>}
+          </span>
+          <span>{current?(index+1)+' · '+sceneName(current):sceneName(d)}</span>
+        </h2>
         {panel==='preset'?<button className="small-link" onClick={reset}><RotateCcw size={15}/>重置画面</button>:
           <small className="property-time">{tracks&&isLane(focus)?'全局 · '+label(tracks.total):label(length)}</small>}
       </div>
       <div className="property-tabs" role="group" aria-label="属性分类">
-        {(Object.keys(panels) as (keyof typeof panels)[]).filter(key=>frames||key!=='transition').map(key=>
-          <button key={key} aria-label={key==='cameraSpeed'?'速度与曲线':key==='move'?'运镜与取景':undefined} aria-pressed={panel===key} onClick={()=>inspect(key)}>{panels[key]}</button>)}
+        {(Object.keys(panels) as (keyof typeof panels)[]).filter(key=>frames||key!=='transition').map(key=>{
+          const Symbol=symbols[key]
+          return <button key={key} aria-label={key==='cameraSpeed'?'速度与曲线':key==='move'?'运镜与取景':undefined}
+            aria-pressed={panel===key} onClick={()=>inspect(key)}><Symbol aria-hidden size={14}/>{panels[key]}</button>
+        })}
       </div>
     </div>
-    {panel==='preset'?<div className="design-sections">
+    {panel==='preset'?<div className={'design-sections'+(d.layout==='triple'?' triple-settings':'')}>
     <Range label={frames?'预设时长':'单圈时长'} min={1} max={600} step={.1} unit=" 秒" value={length} change={shot=>motion({shot})}/>
     <section className="color-group">
       <div className="row"><h3>主题配色</h3>
@@ -133,7 +142,8 @@ export default function Editor({tryMouseExample,addMouseScene,tracks,focus,inspe
           </div>
         </div>
       })}
-      {!o.free?<p className="element-note">{hint}</p>:<p className="element-note">点按动态图案调动作，点按静态图案改像素。</p>}
+      {d.layout==='triple'?<p className="element-note">点按图标可替换或改像素。播放时长按点赞 1 秒触发三连。</p>:
+        <p className="element-note">{o.free?'点按动态图案调动作，点按静态图案改像素。':hint}</p>}
       {hasText(d) && <>
       <div className="greeting">
         <input className="text-field" aria-label={contentName} maxLength={24} placeholder={'输入'+contentName} value={d.text}
@@ -154,9 +164,10 @@ export default function Editor({tryMouseExample,addMouseScene,tracks,focus,inspe
     </section>
     <div className="rule"/>
     <section className="adjustments">
-      <div className="row"><h3>预设</h3><LayoutControl design={d} edit={edit}/></div>
+      <div className="row"><h3>{d.layout==='triple'?'窗口与图标':'画面布局'}</h3><LayoutControl design={d} edit={edit}/></div>
       {icons.length>0&&<>
-      <Range label="图案大小" min={55} max={175} value={d.size} unit="%" change={size=>edit({size},'size')}/>
+      {d.layout==='triple'&&(frames||d.move==='slide'&&!d.slideReturn)&&<WindowSpacing design={d} change={windowGap=>edit({windowGap},'windowGap')}/>}
+      <Range label={d.layout==='triple'?'窗口大小':'图案大小'} min={55} max={175} value={d.size} unit="%" change={size=>edit({size},'size')}/>
       {(!plain||icons.length>1)&&<Range label={d.layout==='triple'?'图标间距':special ? '图案位置' : '排列密度'} min={10} max={100} value={d.density} unit="%" change={density=>edit({density},'density')}/>}
       <Range label="倾斜角度" step={.5} min={-45} max={45} value={d.angle} unit="°" change={angle=>edit({angle},'angle')}/>
       </>}

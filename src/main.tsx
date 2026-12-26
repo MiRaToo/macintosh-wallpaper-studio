@@ -213,7 +213,7 @@ function App(){
     }
     if(patch.script!==undefined||patch.actionRate!==undefined||patch.slideAngle!==undefined || patch.slideReturn!==undefined || patch.actors || patch.watchMode || patch.cameraSpeed!==undefined || patch.ease!==undefined || patch.shot!==undefined){setTopView(false);play(true)}
     const group=patch.move||patch.slideReturn!==undefined?undefined:
-      (['paintText','text','volumeFrom','volumeTo','actionRate','slideAngle','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
+      (['paintText','text','volumeFrom','volumeTo','actionRate','slideAngle','windowGap','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
     edit(patch,group)
   }
   const clipboard=useTrackClipboard()
@@ -356,8 +356,8 @@ function App(){
         edit(patch,group)
       }} reset={()=>{
         const base=scenePreset(Math.max(0,design.preset),design.ratio)
-        const {layout,ids,palette,text,letterFace,fontSize,size,density,angle,strength,gap,relief,seed,spectrum,x,y,offsets,slots,positionCount}=base
-        edit({layout,ids,palette,text,letterFace,fontSize,size,density,angle,strength,gap,relief,seed,spectrum,x,y,offsets,slots,positionCount})
+        const {layout,ids,palette,text,letterFace,fontSize,size,density,windowGap,angle,strength,gap,relief,seed,spectrum,x,y,offsets,slots,positionCount}=base
+        edit({layout,ids,palette,text,letterFace,fontSize,size,density,windowGap,angle,strength,gap,relief,seed,spectrum,x,y,offsets,slots,positionCount})
       }}
         randomize={()=>{const next=randomDesign(design);if(frames)update(frames.map((f,i)=>i===index?{...next,speed:1}:f),index);else change(next)}} motion={motion}
         palette={()=>open('palette')} library={(id,dynamic)=>{setDynamicGroup(dynamic);select(id);open('library')}}/>

@@ -104,6 +104,7 @@ export type Design = {
 
   slideAngle?:number
   slideReturn?:boolean
+  windowGap?:number
   cameraSpeed?:number
   cameraOffset?:number
   watchMode?:'local'|'spin'
@@ -160,9 +161,11 @@ export const PRESETS: Preset[] = [
   { name:'几何纹样', color:8, ids:'heart star note flower', layout:'patterns', angle:-16, move:'slide' },
   { name:'居中笑脸', color:0, ids:'mac', layout:'plain', angle:0 },
   { name:'空白画布', color:0, ids:'', layout:'plain', angle:0 },
-  { name:'一键三连', color:5, ids:'thumb-up coin favorite', layout:'triple', angle:-18, move:'slide', text:'' },
+  { name:'一键三连', color:5, ids:'thumb-up coin favorite', layout:'triple', angle:-18, size:90, density:85, move:'slide', text:'' },
 ]
 export const TRIPLE=PRESETS.findIndex(p=>p.layout==='triple')
+export const tripleHeading=288
+export const tripleSpacing={min:24,max:160,initial:62}
 export const START=PRESETS.findIndex(p=>p.layout==='plain'&&p.ids==='mac')
 export const EMPTY=PRESETS.findIndex(p=>p.layout==='plain'&&!p.ids)
 
@@ -170,11 +173,11 @@ export function preset(index: number, ratio: Ratio = '16:9'): Design {
   const p = PRESETS[index]
   return {
     preset:index, layout:p.layout, palette:PALETTES[p.color], ids:p.ids?p.ids.split(' '):[], custom:[],
-    ...(p.move==='slide'?{slideAngle:p.layout==='triple'?270:180}:{}),
+    ...(p.move==='slide'?{slideAngle:p.layout==='triple'?tripleHeading:180}:{}),
     ...(p.layout==='plain'?{cameraSpeed:0,effect:'off' as const}:{}),
     text:p.text ?? 'Hello, Macintosh!', ratio, size:p.size ?? 100, density:p.density ?? 60, angle:p.angle,
     strength:80, gap:7, relief:65, seed:p.seed ?? 0, move:p.move ?? 'wander',
-    ...(p.layout==='triple'?{script:true,pointer:'operate' as const,shot:10,gap:4,relief:50,effect:'off' as const,transition:'cut' as const}:{}),
+    ...(p.layout==='triple'?{script:true,pointer:'operate' as const,shot:12,windowGap:tripleSpacing.initial,gap:4,relief:50,effect:'off' as const,transition:'cut' as const}:{}),
     speed:1, spectrum:false, x:0, y:0, offsets:{},slots:{},
   }
 }
@@ -338,6 +341,7 @@ export function validDesign(value: unknown): value is Design {
     (d.volumeStyle!==undefined&&!['wave','meter'].includes(d.volumeStyle)))return false
   if((d.cameraSpeed!==undefined&&!between(d.cameraSpeed,0,4)) ||
     (d.slideAngle!==undefined&&!between(d.slideAngle,0,360)) ||
+    (d.windowGap!==undefined&&!between(d.windowGap,tripleSpacing.min,tripleSpacing.max)) ||
     (d.slideReturn!==undefined&&typeof d.slideReturn!=='boolean') ||
     (d.cameraOffset!==undefined&&!between(d.cameraOffset,-1e10,1e10)) ||
     (d.watchMode!==undefined && d.watchMode!=='local' && d.watchMode!=='spin'))return false

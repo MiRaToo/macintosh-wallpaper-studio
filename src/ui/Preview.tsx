@@ -411,7 +411,7 @@ export default function Preview({program,pointerTools,navigate,loop,framing,seek
     if(e.type==='pointerup' && g.target && !g.moving)editIcon(g.target.id)
   }
   const topHint=canMove?'拖动图案排布，点按查看设置，拖动空白处平移顶视图':'点按图案查看设置或替换，拖动可平移顶视图'
-  return <div className={'stage'+mode+(large?' is-full':'')+(sleeping?' dormant':'')+(ratio<1?' portrait':'')} ref={cover}
+  return <div className={'stage'+mode+(large?' is-full':'')+(sleeping?' dormant':'')+(ratio<1?' portrait':'')+(playing?' running':'')} ref={cover}
       style={{'--ratio':topView?boardWidth/boardHeight:ratio,'--tint':design.palette.light,'--tint-end':design.palette.base} as CSSProperties}
       onPointerMove={large?wake:undefined} onPointerDown={large?wake:undefined} onFocus={large?wake:undefined}>
     <div className="viewport">

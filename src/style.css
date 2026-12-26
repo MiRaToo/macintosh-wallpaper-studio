@@ -689,12 +689,14 @@ input[type=color]::-moz-color-swatch{border-radius:6px;border:1px solid #15151d0
 .direction-dial{position:relative;width:100%;border-radius:50%;background:#f5f5f8;border:1px solid #e9e9ee;touch-action:none;user-select:none;cursor:crosshair}
 .direction-dial:focus-visible{outline:3px solid #8175e8;outline-offset:3px}
 .direction-dial svg{width:100%;height:auto;pointer-events:none}
-.direction-fields{min-width:0}
-.direction-fields .range-block .row{font-size:13px;gap:0}
-.direction-fields input[type=range]{margin-top:3px}
-.compass{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:5px}
-.compass button{height:27px;border-radius:6px;background:#f4f4f7;color:#555561}
-.compass button[aria-pressed=true]{background:var(--ink);color:#fff}
+.direction-control{display:grid;gap:10px}
+.direction-control .slide-axis{grid-template-columns:minmax(78px,108px) minmax(104px,1fr);gap:18px;padding:10px 14px;background:#f6f6f9;border-radius:12px}
+.direction-control .direction-dial{background:#fff;color:#6651c7;box-shadow:0 2px 5px #1c17410a}
+.compass{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.compass button{height:31px;border-radius:7px;background:#fff;color:#464552;box-shadow:0 1px 2px #1b15320d,inset 0 0 0 1px #20173f0d}
+.compass button[aria-pressed=true]{background:#6553c4;color:#fff}
+.compass button:nth-child(5){background:#eae7f9;color:#6453bd}
+.spacing-reset{width:21px;height:20px;vertical-align:middle;color:var(--muted);border-radius:5px}
 .pace{border-top:1px solid var(--hairline);padding-top:13px}
 .pace summary{list-style:none;display:flex;align-items:center;justify-content:space-between;font-size:14px;cursor:pointer;min-height:28px}
 .pace summary::-webkit-details-marker{display:none}

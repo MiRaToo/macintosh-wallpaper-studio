@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Copy, Plus, Trash2, Clapperboard } from 'lucide-react'
 import { reorder } from '../art/timeline'
 import { activeIds, period, playlist, type Design } from '../art/design'
-import { asScene, catalog, classicSequence, sceneName, scenePreset } from '../art/playlist'
-import { Modal, Still } from './parts'
+import { asScene, catalog, classicSequence, scenePreset } from '../art/playlist'
 import ClipEditor, { type Transport, type Update } from './ClipEditor'
-import Gallery from './Gallery'
+import Gallery, { PresetBrowser } from './Gallery'
 import type { Saved } from '../state'
 
 type Props={
@@ -15,7 +14,7 @@ type Props={
   solo:()=>void; selectPreset:(n:number)=>void
 }
 export default function Sequence({transport,example,onPicking,program,index,saved,update,solo,selectPreset}:Props){
-  const [picker,setPicker]=useState<'add'|'replace'|null>(null)
+  const [picker,setPicker]=useState<'browse'|'add'|'replace'|null>(null)
   function show(value:typeof picker){
     onPicking(!!value)
     setPicker(value)
@@ -39,7 +38,7 @@ export default function Sequence({transport,example,onPicking,program,index,save
       </div>}
       {frames&&<small>{frames.length} 幕 · 播放 {Number(period(program).toFixed(1))} 秒</small>}
     </div>
-    {!frames?<Gallery selected={program.preset} select={selectPreset} count={activeIds(program).length}/>:active&&<>
+    {!frames?<Gallery selected={program.preset} select={selectPreset} count={activeIds(program).length} browse={()=>show('browse')}/>:active&&<>
       <div className="scene-head">
         <button className="small-link" disabled={full} onClick={()=>show('add')}><Plus size={15}/>添加预设</button>
         <button className="small-link" onClick={classic}>六幕示例</button>{demo}
@@ -61,18 +60,18 @@ export default function Sequence({transport,example,onPicking,program,index,save
         </div>
       </div>
       <ClipEditor {...transport} program={program} frames={frames} index={index} update={update}/>
-      {picker&&<Modal title={picker==='add'?'添加到末尾':'替换第 '+(index+1)+' 幕'} open close={()=>show(null)} className="collection-modal">
-        <div className="dialog-scroll scene-picker">
-          {[...catalog.map(i=>({design:scenePreset(i,program.ratio),name:''})),...saved.filter(s=>!playlist(s.design))].map(({design,name},i)=>
-            <button key={i} onClick={()=>{
-              const next=frames.slice(),at=picker==='add'?frames.length:index
-              next[at]=asScene({...design,ratio:program.ratio})
-              update(next,at)
-              show(null)
-            }}><span className="thumbnail"><Still design={design} height={238}/></span>
-            <span>{name?'收藏 · '+name:sceneName(design)}</span></button>)}
-        </div>
-      </Modal>}
     </>}
+    {picker&&<PresetBrowser title={picker==='browse'?'预设总览':picker==='add'?'添加到末尾':'替换第 '+(index+1)+' 幕'}
+      selected={picker==='browse'?program.preset:undefined} close={()=>show(null)}
+      items={[...catalog.map(i=>({design:scenePreset(i,program.ratio),name:''})),...(frames?saved.filter(s=>!playlist(s.design)):[])]}
+      choose={design=>{
+        if(!frames)selectPreset(design.preset)
+        else{
+          const next=frames.slice(),at=picker==='add'?frames.length:index
+          next[at]=asScene({...design,ratio:program.ratio})
+          update(next,at)
+        }
+        show(null)
+      }}/>}
   </section>
 }

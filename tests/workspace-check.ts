@@ -63,6 +63,25 @@ async function check(frame:HTMLIFrameElement){
   }
   let count=0
   await until('.editor')
+  await click('预设总览')
+  await until('.preset-browser')
+  const query=field('搜索预设或配色')
+  Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value')!.set!.call(query,'B站')
+  query.dispatchEvent(new win.Event('input',{bubbles:true}))
+  await pause()
+  const results=doc.querySelectorAll<HTMLButtonElement>('.scene-picker>button')
+  if(results.length!==1||results[0].getAttribute('aria-label')!=='一键三连')throw Error('预设搜索结果有误')
+  results[0].click()
+  await pause()
+  await setNumber('窗口间距数值',94)
+  await click('镜头')
+  if(field('窗口间距数值').value!=='94'||field('画面方向数值').value!=='288')throw Error('镜头与画面设置不同步')
+  await click('向上')
+  if(field('画面方向数值').value!=='270')throw Error('方向快捷键错误')
+  await click('恢复默认方向')
+  await click('恢复默认间距')
+  if(field('画面方向数值').value!=='288'||field('窗口间距数值').value!=='62')throw Error('三连默认值恢复失败')
+  report.value+='通过预设搜索、相邻窗口间距和方向复位检查\n'
   for(const name of ['画面','镜头','速度','动作','互动','特效']){
     await click(name)
     if(name==='速度'&&!el('.pace-curve'))throw Error('单幕速度曲线没有展开')

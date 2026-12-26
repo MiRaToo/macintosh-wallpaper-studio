@@ -2,7 +2,7 @@ import { SceneActions } from './SceneActions'
 import { useEffect, useState } from 'react'
 import { localTime } from '../art/clock'
 import { available, localWatch } from '../art/actors'
-import { activeIds, actors, cameraLoop, easing, flowing, MOVES, progressAt, shotLength, type Actor, type Design, type Move } from '../art/design'
+import { activeIds, actors, cameraLoop, easing, flowing, MOVES, progressAt, shotLength, tripleHeading, tripleSpacing, type Actor, type Design, type Move } from '../art/design'
 import { ChevronDown, Focus, MoveHorizontal, Orbit, Route, RotateCw, ZoomIn } from 'lucide-react'
 import { EFFECTS, POINTERS } from '../art/motion'
 import { Range, Toggle } from './parts'
@@ -82,11 +82,17 @@ function Pace({design:d,change,inline}:Settings & {inline:boolean}){
   </details>
 }
 const symbols={wander:Orbit,slide:MoveHorizontal,zoom:ZoomIn,tour:Route,track:Route}
+export function WindowSpacing({design,change}:{design:Design;change:(value:number)=>void}){
+  const {min,max,initial}=tripleSpacing
+  return <Range label="窗口间距" min={min} max={max} value={design.windowGap??min} unit=" px" change={change}
+    action={<button className="spacing-reset" title="恢复默认间距" aria-label="恢复默认间距" onClick={()=>change(initial)}><RotateCw size={12}/></button>}/>
+}
 export function Lens({design:d,change,section='all'}:Settings & {section?:'all'|'move'|'speed'}){
   const speed=d.cameraSpeed??1
+  const heading=d.layout==='triple'?tripleHeading:180
   function pick(move:Move){
     change({move,...(!speed?{cameraSpeed:1}:{}),...(move===d.move?{}:{ease:undefined}),
-      ...(move==='slide'?{slideAngle:d.slideAngle??180}:{})})
+      ...(move==='slide'?{slideAngle:d.slideAngle??heading}:{})})
   }
   return <>
     {section!=='speed'&&<><div className="motion-group">
@@ -101,7 +107,7 @@ export function Lens({design:d,change,section='all'}:Settings & {section?:'all'|
       </div>
     </div>
     {d.move==='slide'&&speed>0&&<div className="motion-group direction-group">
-      <Direction value={d.slideAngle??180} change={slideAngle=>change({slideAngle})}/>
+      <Direction value={d.slideAngle??heading} reset={heading} change={slideAngle=>change({slideAngle})}/>
       {d.layout==='plain'?<small>自由画布沿箭头方向往返，图案始终留在画面附近。</small>:
         <div className="binary equal" role="group" aria-label="平移方式">
           <button aria-pressed={!d.slideReturn} onClick={()=>{if(d.slideReturn||d.slideAngle===undefined)change({slideReturn:false})}}>单向连续</button>
@@ -109,14 +115,13 @@ export function Lens({design:d,change,section='all'}:Settings & {section?:'all'|
         </div>}
     </div>}
     </>}
-    {section!=='move'&&<>
     <div className="motion-group">
+      {section!=='speed'&&d.layout==='triple'&&flowing(d)&&<WindowSpacing design={d} change={windowGap=>change({windowGap})}/>}
       <Range label="镜头速度" min={0} max={4} step={.05} unit="×" value={speed} change={cameraSpeed=>change({cameraSpeed})}
         action={<button className="speed-reset" onClick={()=>change({cameraSpeed:1})}>原速</button>}/>
-      <small>{!speed?'镜头已固定，图案动作独立播放。':'只改变取景移动速度，不影响图案动作。'}</small>
+      {(section!=='move'||!speed)&&<small>{!speed?'镜头已固定，图案动作独立播放。':'只改变取景移动速度，不影响图案动作。'}</small>}
     </div>
-    <Pace design={d} change={change} inline={section==='speed'}/>
-    </>}
+    {section!=='move'&&<Pace design={d} change={change} inline={section==='speed'}/>}
   </>
 }
 

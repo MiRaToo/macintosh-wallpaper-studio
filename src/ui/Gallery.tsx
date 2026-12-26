@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeftRight, ChevronLeft, ChevronRight, CirclePlus } from 'lucide-react'
-import { catalog, interactive, scenePreset } from '../art/playlist'
-import { elementOptions, PRESETS } from '../art/design'
-import { Still } from './parts'
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, CirclePlus, LayoutGrid, MousePointerClick, Search } from 'lucide-react'
+import { catalog, interactive, sceneName, scenePreset } from '../art/playlist'
+import { elementOptions, PRESETS, shotLength, TRIPLE, type Design } from '../art/design'
+import { Modal, Still } from './parts'
 
 const scenes=catalog.map(index=>{
   const p=PRESETS[index]
@@ -16,10 +16,52 @@ const groups=[
 
 ]
 
-export default function Gallery({selected,count,select}:{selected:number;count:number;select:(index:number)=>void}) {
+type Entry={design:Design;name:string}
+export function PresetBrowser({title,selected,items,choose,close}:{
+  title:string;selected?:number;items:Entry[];choose:(d:Design)=>void;close:()=>void
+}){
+  const [query,search]=useState('')
+  const [group,filter]=useState('全部')
+  const matches=items.filter(({design:d,name})=>{
+    if(group==='互动'&&!d.script||group==='收藏'&&!name)return false
+    const words=[name,PRESETS[d.preset]?.name,d.palette.name,d.preset===TRIPLE?'B站 bilibili 哔哩哔哩 点赞 投币 收藏':'']
+    return words.join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  })
+  return <Modal title={title} open close={close} className="preset-browser">
+    <div className="browser-toolbar">
+      <div className="preset-filter" role="group" aria-label="预设分类">
+        {['全部','互动',...(items.some(s=>s.name)?['收藏']:[])].map(label=>
+          <button key={label} aria-pressed={group===label} onClick={()=>filter(label)}>{label}</button>)}
+      </div>
+      <label><Search size={15}/><input type="search" placeholder="搜索预设或配色" aria-label="搜索预设或配色"
+        value={query} onChange={e=>search(e.target.value)} onKeyDown={e=>{
+          if(e.key==='Enter'&&!e.nativeEvent.isComposing&&matches.length===1)choose(matches[0].design)
+        }}/></label>
+    </div>
+    <div className="dialog-scroll scene-picker">
+      {matches.map(({design:d,name},i)=>{
+        const label=name?'收藏 · '+name:sceneName(d)
+        const active=selected===d.preset&&!name
+        return <button key={i} aria-label={label} aria-pressed={active} onClick={()=>choose(d)}>
+          <span className="thumbnail"><Still design={d} height={238}/>
+            {active&&<span className="scene-check"><Check size={13} strokeWidth={3}/></span>}
+          </span>
+          <span className="scene-caption"><span>{label}</span>{d.script&&<MousePointerClick size={13}/>}<small>{shotLength(d)}s</small></span>
+        </button>
+      })}
+      {!matches.length&&<div className="no-scenes" role="status">没有匹配的预设
+        <button className="small-link" onClick={()=>{filter('全部');search('')}}>显示全部</button></div>}
+    </div>
+  </Modal>
+}
+
+export default function Gallery({selected,count,select,browse}:{selected:number;count:number;select:(index:number)=>void;browse:()=>void}) {
   const strip=useRef<HTMLDivElement>(null)
   const [group,filter]=useState(0)
   const list=groups[group].list
+  useEffect(()=>{
+    if(!groups[group].list.some(item=>item.index===selected))filter(0)
+  },[selected])
   const [limits,setLimits]=useState({start:true,end:false})
   const refresh=()=>{
     const el=strip.current!
@@ -63,6 +105,7 @@ export default function Gallery({selected,count,select}:{selected:number;count:n
         </button>)}
       </div>
       <div className="arrows">
+        <button className="icon-button" title="预设总览" aria-label="预设总览" onClick={browse}><LayoutGrid/></button>
         <button className="icon-button" title="上一组" aria-label="上一组预设" disabled={limits.start} onClick={()=>move(-1)}><ChevronLeft/></button>
         <button className="icon-button" title="下一组" aria-label="下一组预设" disabled={limits.end} onClick={()=>move(1)}><ChevronRight/></button>
       </div>

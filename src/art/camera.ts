@@ -1,4 +1,4 @@
-import { cameraPosition, flowing, cameraProgress, easing, progressAt, PALETTES, period, type Design, type Layout, type Palette } from './design'
+import { cameraPosition, flowing, cameraProgress, easing, progressAt, PALETTES, period, tripleSpacing, type Design, type Layout, type Palette } from './design'
 import { regions, regionBefore, atRegion, travel, sample, type Score } from './score'
 import { type FramingPoint, framingAt, interpolate, moveProgress, poseProgress } from './framing'
 import { lensTravel, resolveClips } from './tracks'
@@ -49,7 +49,8 @@ function windowSlide(d:Design,time:number,direction:number){
   const v=slideVector(direction,d.angle)
   const length=Math.hypot(v.x,v.y)
   const x=v.x/length,y=v.y/length
-  const pitch=204*Math.abs(x)+112*Math.abs(y)+24
+  // Older artwork has no spacing setting and used the smallest gap.
+  const pitch=204*Math.abs(x)+112*Math.abs(y)+(d.windowGap??tripleSpacing.min)
   // Keep the acting window central during the hold. Change copies only
   // at the start of a new action, when the icons are idle.
   const position=cameraPosition(d,time)
@@ -280,5 +281,5 @@ export function scoreCamera(frames:Design[],score:Score,t:number,d:Design,plane:
     cameraSpeed:fixed?0:1,ease:r.ease,cameraOffset:fixed?0:d.cameraOffset}
   const base=fixed?camera(view,plane,0,ratio):cameraAtTravel(view,plane,ratio,initial,delta)
   const point=sample(r,time) as FramingPoint
-  return {...base,x:base.x+point.x,y:base.y+point.y,span:base.span*100/point.zoom}
+  return {...base,x:base.x+point.x,y:base.y+point.y,span:base.span*(100/point.zoom)}
 }

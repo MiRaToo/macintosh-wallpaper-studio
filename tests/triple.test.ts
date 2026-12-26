@@ -12,10 +12,10 @@ import { buttonX, buttons, pressButton, rowY, tripleSlot, tripleState, tripleTit
 const now=new Date('2026-02-01T10:10:00')
 const d=scenePreset(TRIPLE)
 
-test('triple is a standalone interactive preset with a closed ten-second loop',()=>{
+test('triple is a standalone interactive preset with a closed twelve-second loop',()=>{
   assert.ok(catalog.includes(TRIPLE)&&interactive.includes(TRIPLE)&&!classic.includes(TRIPLE))
   assert.ok(validDesign(d))
-  assert.equal(period(d),10)
+  assert.equal(period(d),12)
   const plane=compose(d,now)
   const at=(time:number)=>{
     plane.perform!(time,now)
@@ -68,9 +68,9 @@ test('a tap toggles only its own button, a one-second hold on like lights all th
   assert.equal(pressButton([4,3],60,0),undefined)
 })
 
-test('the default slides straight up at constant speed, including the handoff between windows',()=>{
+test('the default slides diagonally upward at constant speed through the handoff',()=>{
   assert.equal(d.move,'slide')
-  assert.equal(d.slideAngle,270)
+  assert.equal(d.slideAngle,288)
   assert.ok(!d.slideReturn)
   assert.deepEqual(movieCamera(d,2),{})
   for(const ratio of Object.keys(RATIOS) as Ratio[]){
@@ -78,17 +78,18 @@ test('the default slides straight up at constant speed, including the handoff be
     const at=(i:number)=>camera(frame,plane,i*period(frame)/300,ar)
     const center=(i:number,panel:number)=>screenPoint(plane,activePanel(at(i),panel),ar,[112,81])
     const first=center(0,0),next=center(0,1),last=center(300,1)
-    const rise=(next.y-first.y)/300
-    assert.ok(rise>0)
+    const rise=(next.y-first.y)/300,right=(first.x-next.x)/300
+    assert.ok(rise>0&&right>0)
+    assert.ok(Math.abs(right*ar/rise-Math.tan(Math.PI/10))<1e-8)
     assert.deepEqual(last,first)
     for(let i=0;i<=300;i++){
       const cam=at(i)
-      assert.ok(Math.abs(center(i,0).x-first.x)<1e-8)
+      assert.ok(Math.abs(center(i,0).x-first.x-right*i)<1e-8)
       assert.ok(Math.abs(center(i,0).y-first.y+rise*i)<1e-8)
       let visible=0
       for(const panel of [-1,0,1,2])for(let slot=0;slot<3;slot++){
         const p=screenPoint(plane,activePanel(cam,panel),ar,[buttonX(slot,d.density),rowY])
-        if(p.y<0||p.y>100)continue
+        if(p.x<0||p.x>100||p.y<0||p.y>100)continue
         visible++
         const hit=scenePoint(plane,cam,p.x/100-.5,(p.y/100-.5)/ar)
         assert.equal(hit.panel,panel)
@@ -97,6 +98,19 @@ test('the default slides straight up at constant speed, including the handoff be
       assert.ok(visible>0)
     }
   }
+})
+
+test('window gap changes only the distance between windows and keeps legacy spacing',()=>{
+  const plane=compose(d,now),ar=aspect(d.ratio)
+  const pitch=(windowGap?:number)=>{
+    const cam=camera({...d,windowGap},plane,0,ar)
+    return Math.hypot(cam.repeat!.x,cam.repeat!.y)
+  }
+  assert.equal(pitch(),pitch(24))
+  assert.ok(pitch(d.windowGap)-pitch()>35)
+  assert.ok(Math.abs(pitch(160)-pitch(24)-136)<1e-8)
+  assert.ok(validDesign({...d,windowGap:undefined}))
+  for(const windowGap of [0,23,161,Infinity,NaN])assert.ok(!validDesign({...d,windowGap}))
 })
 
 test('steering the scrolling window keeps its current position and can switch to a return path',()=>{
@@ -166,8 +180,8 @@ test('the mouse track can seek through a hold on the moving Like button',()=>{
     const replay=new MouseReplay()
     assert.ok(replay.prepare(frames,score,0))
     assert.equal(tripleState(replay.sample(plane,6)!.triple!).mask,7)
-    assert.equal(tripleState(replay.sample(plane,3)!.triple!).mask,0)
-    assert.equal(tripleState(replay.sample(plane,4)!.triple!).mask,7)
+    assert.equal(tripleState(replay.sample(plane,3.5)!.triple!).mask,0)
+    assert.equal(tripleState(replay.sample(plane,4.5)!.triple!).mask,7)
     assert.equal(replay.sample(plane,1),undefined)
   }
 })

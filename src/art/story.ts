@@ -1,5 +1,5 @@
 import { animateTriple, pressButton, tripleFrame, type TriplePress } from './triple'
-import { Bitmap, type Point } from './bitmap'
+import { Bitmap, fitGlyph, type Point } from './bitmap'
 import { cameraProgress, period, easing, progressAt, type Design, type Layout } from './design'
 import { actionPhase } from './tracks'
 import { BY_ID } from './icons'
@@ -97,9 +97,11 @@ function reverse(b:Bitmap,x:number,y:number,w:number,h:number){
   for(let j=0;j<h;j++)for(let i=0;i<w;i++)b.data[b.index(x+i,y+j)]^=1
 }
 
-function cursor(b:Bitmap,x:number,y:number,kind:'arrow'|'text'|'cross'='arrow'){
+function cursor(b:Bitmap,x:number,y:number,kind:'arrow'|'text'|'cross'='arrow',height=Infinity){
   if(kind==='arrow'){
-    const glyph=BY_ID.pointer.glyph
+    // Shrink the departing arrow before it reaches a scrolling panel's edge.
+    if(height<6)return
+    const glyph=fitGlyph(BY_ID.pointer.glyph,Infinity,height)
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)b.paste(glyph,x+i,y+j,1,'clear')
     b.paste(glyph,x,y)
   }else if(kind==='text'){
@@ -301,7 +303,7 @@ export function performanceLayer(d:Design,base:Plane){
         // pose has no cursor, including while waiting for the action in point.
         const beat=rate>=1?Math.min(20,t*rate):rate===0?0:Math.min(t*2,Math.max(20-(20-t)*2,step))
         const tip=animateTriple(b,placements,beat,g?.triple)
-        if(tip&&show)cursor(b,...tip)
+        if(tip&&show)cursor(b,...tip,'arrow',b.height-tip[1]-1)
         break
       }
       case 'control':volume(b,step,show,d,g);break
