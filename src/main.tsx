@@ -147,7 +147,8 @@ function App(){
     if(frames)update(frames.map((f,i)=>i===index?base:f),index)
     else {
       const next={...base,score:program.score,sequence:program.sequence,solo:program.solo,speed:design.speed}
-      change(next,playing&&base.script&&base.layout!=='scatter' ? .65*period(next) : 0)
+      const start=base.layout==='triple'?.5:.65
+      change(next,playing&&base.script&&base.layout!=='scatter' ? start*period(next) : 0)
     }
   }
   function loadArtwork({design:next,elapsed:time,name:title}:Artwork) {

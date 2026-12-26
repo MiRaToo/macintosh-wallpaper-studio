@@ -72,6 +72,7 @@ export function camera(d: Design, plane: Plane, time: number, aspect: number) {
   let x = d.x, y = d.y
   const r = plane.travel
   const fit=(layout:string)=>{
+    if(layout==='triple')return Math.max(1,aspect*.56)
     if(layout==='plain')return Math.max(.82,aspect*.55)
     if(['hello','time','write','focus','patterns'].includes(layout))return Math.max(1,aspect*.54)
     if(layout==='desktop'||layout==='control'||layout==='paint')return Math.max(1,aspect*.54,1.25-aspect*.2)
@@ -118,7 +119,7 @@ export function camera(d: Design, plane: Plane, time: number, aspect: number) {
   // Keep a favourite readable on phone crops as well as wide displays.
   const span = view / (scale * d.size / 100)
   const rad = angle*Math.PI/180
-  return { span, cos:Math.cos(rad), sin:Math.sin(rad), x,y, squash:.805, tilt:.135 }
+  return { span, cos:Math.cos(rad), sin:Math.sin(rad), x,y, squash:d.layout==='triple'?1:.805, tilt:d.layout==='triple'?0:.135 }
 }
 export type Camera = ReturnType<typeof camera>
 
@@ -166,7 +167,7 @@ export function zoomView(view:TopView,zoom:number,x=0,y=0):TopView {
 // Single panels open with the complete composition visible. Repeating
 // arrangements use the entire workspace and may extend beyond its edges.
 export const boardSize:Partial<Record<Layout,[number,number]>>={
-  hello:[214,138], time:[216,136], paint:[224,160], control:[206,158],
+  triple:[208,118],hello:[214,138], time:[216,136], paint:[224,160], control:[206,158],
   desktop:[224,168], write:[224,168], patterns:[180,128],
 }
 export function boardDimensions(layout:Layout,span:number):[number,number] {

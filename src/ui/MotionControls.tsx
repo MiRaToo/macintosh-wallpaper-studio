@@ -146,7 +146,7 @@ export function Playback({design:d,change,section='all'}:Settings & {section?:'a
         {(Object.keys(POINTERS) as (keyof typeof POINTERS)[]).filter(p=>p!=='operate'||d.move!=='tour').map(p=><button key={p} aria-pressed={pointer===p}
           onClick={()=>change(p==='operate'?{pointer:p,script:true}:{pointer:p})}>{POINTERS[p]}</button>)}
       </div>
-      <small>在播放中移动或点按画面。「操作场景」支持拖动音量、选字、拖放、手绘和点击时钟。</small>
+      <small>{d.layout==='triple'?'播放时选择「操作场景」，长按点赞 1 秒触发一键三连。':'在播放中移动或点按画面。「操作场景」支持拖动音量、选字、拖放、手绘和点击时钟。'}</small>
     </div>}
     {(all||section==='effect')&&<div className="row"><h4>光谱循环</h4><Toggle label="光谱循环" value={d.spectrum} onChange={spectrum=>change({spectrum})}/></div>}
     {(all||section==='action')&&(actors.some(id=>available(d,id))||activeIds(d).includes('digital'))&&<>

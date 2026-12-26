@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, ChevronLeft, ChevronRight, CirclePlus } from 'lucide-react'
-import { catalog, classic, scenePreset } from '../art/playlist'
+import { catalog, interactive, scenePreset } from '../art/playlist'
 import { elementOptions, PRESETS } from '../art/design'
 import { Still } from './parts'
 
@@ -11,7 +11,7 @@ const scenes=catalog.map(index=>{
 })
 const groups=[
   {label:'全部',list:scenes},
-  {label:'互动',list:scenes.filter(p=>classic.includes(p.index))},
+  {label:'互动',list:scenes.filter(p=>interactive.includes(p.index))},
   {label:'可添加',list:scenes.filter(p=>p.options.canAdd)},
 
 ]
@@ -72,7 +72,8 @@ export default function Gallery({selected,count,select}:{selected:number;count:n
         const o=selected===index?elementOptions(design.layout,count):options
         const full=!o.canAdd && o.canRemove
         const Symbol=o.canAdd?CirclePlus:ArrowLeftRight
-        const hint=o.free?'可自由添加、编辑和移除图案':
+        const triple=design.layout==='triple'
+        const hint=triple?'B 站一键三连 · 长按点赞，同时投币和收藏':o.free?'可自由添加、编辑和移除图案':
           (o.canAdd?'还可添加 '+o.remaining+' 个图案':full?'位置已满，可编辑、替换或移除配图':o.limit+' 个固定位置，可编辑或替换图案')+
           (o.field?'，可修改'+o.field:'')
         return <button key={name} aria-label={name} aria-description={hint} title={hint}
@@ -80,7 +81,7 @@ export default function Gallery({selected,count,select}:{selected:number;count:n
           <span className="thumbnail"><Still design={design}/></span>
           <span className="preset-name">{name}</span>
           <span className={'preset-ability'+(o.canAdd?' addable':'')}>
-            <Symbol size={12}/>{full?'已满':o.label}{o.field?' · 可改字':''}
+            <Symbol size={12}/>{triple?'长按点赞':full?'已满':o.label}{o.field?' · 可改字':''}
           </span>
         </button>
       })}

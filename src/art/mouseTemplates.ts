@@ -11,6 +11,7 @@ export const basicPaths={click:'移到 B 后单击',double:'移到 B 后双击',
 export type PathTemplate=keyof typeof basicPaths|'scene'
 export function sceneAction(layout:Layout){
   switch(layout){
+    case 'triple':return '长按点赞，一键三连'
     case 'control':return '拖动音量滑块'
     case 'write':return '拖选首行文字'
     case 'paint':return '选画笔并画勾'
@@ -57,6 +58,13 @@ export function templatePath(frames:Design[],score:Score|undefined,r:Region,time
   const items=plane.placements??[]
   const padding=plane.padding??0
   switch(base.layout){
+    case 'triple':{
+      if(!items[0])return
+      const [x,y]=center(items[0],padding)
+      for(const f of [.27,.39,.51])put(f,[x+5,y+6])
+      events.push({type:'drag',at:.27,end:.51})
+      break
+    }
     case 'control':{
       const from=base.volumeFrom===undefined?95:99-.51*base.volumeFrom
       const to=base.volumeTo===undefined?55:99-.51*base.volumeTo

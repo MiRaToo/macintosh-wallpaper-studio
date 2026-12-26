@@ -1,9 +1,10 @@
-import { EMPTY, START, PRESETS, period, usedDesign, playlist, preset, shotLength, type Design, type Ratio } from './design'
+import { EMPTY, START, TRIPLE, PRESETS, period, usedDesign, playlist, preset, shotLength, type Design, type Ratio } from './design'
 
 // Stable numbers keep old HTML, favorites and drafts readable. The gallery
 // offers one of each composition instead of several scatter/color variants.
 export const classic=[0,6,12,13,5,3]
-export const catalog=[START,EMPTY,...classic,1,4,8,14]
+export const interactive=[TRIPLE,...classic]
+export const catalog=[START,EMPTY,...interactive,1,4,8,14]
 export function sceneName(d:Design){
   return PRESETS[d.preset]?.layout===d.layout?PRESETS[d.preset].name:'自定画面'
 }

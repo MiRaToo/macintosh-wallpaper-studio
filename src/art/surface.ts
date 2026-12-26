@@ -1,4 +1,5 @@
 import { atlasWidth, atlasHeight, cursorPixels, cursorPaint, paintClassicCursor, type CursorPaint } from './cursorPaint'
+import { tripleSlot } from './triple'
 import { cursorFrame, pointerImpulse } from './mouse'
 import { MouseReplay, scenePoint } from './mouseScene'
 import { activeControls, atRegion, sample } from './score'
@@ -219,7 +220,7 @@ export class Surface {
   private currentIndex=-1
   private lastPhase=0
   resetGesture(){
-    if(this.canvas.style.cursor.startsWith('url('))this.canvas.style.removeProperty('cursor')
+    if(this.canvas.style.cursor.startsWith('url(')||this.canvas.style.cursor==='pointer')this.canvas.style.removeProperty('cursor')
     this.contact=undefined
     this.input=undefined
     this.tick=-1
@@ -242,14 +243,21 @@ export class Surface {
     const {point,target}=location
     const down=e.type==='pointerdown'
     const pen=this.scene.layout==='paint'&&insidePaper(point)
+    let overButton=false
+    if(this.scene.layout==='triple'){
+      const slot=tripleSlot(point,this.scene.density)
+      overButton=slot>=0&&slot<this.scene.ids.length
+      if(overButton)this.canvas.style.setProperty('cursor','pointer','important')
+      else this.canvas.style.removeProperty('cursor')
+    }
     if(this.scene.layout==='paint'){
       if(pen)this.canvas.style.setProperty('cursor',penCursor,'important')
       else this.canvas.style.removeProperty('cursor')
     }
-    if(down?e.button!==0:e.pointerId!==this.contact)return pen&&e.type==='pointermove'
+    if(down?e.button!==0:e.pointerId!==this.contact)return (pen||overButton)&&e.type==='pointermove'
     if(down){
-      const g=gesture(this.scene.layout,point,target,this.input)
-      if(!g)return false
+      const g=gesture(this.scene.layout,point,target,this.input,{time:performance.now()/1000,density:this.scene.density})
+      if(!g||g.triple&&g.triple.slot>=this.scene.ids.length)return false
       this.input=g
       this.contact=e.pointerId
       this.canvas.setPointerCapture(e.pointerId)
@@ -259,6 +267,7 @@ export class Surface {
         dragGesture(this.input,point)
         if(e.type==='pointerup'){
           this.input.down=false
+          if(this.input.triple)this.input.triple.up=performance.now()/1000
           this.contact=undefined
         }
       }
@@ -310,7 +319,11 @@ export class Surface {
       d={...d,script:true,...(d.layout==='write'?{selectText:false}:{autoAction:false})}
     }
     const phase=d.script?fraction*20:0
-    if(this.scene&&(phase<this.lastPhase||this.currentIndex!==at.index||this.scene!==base||d.pointer!==this.currentPointer||top))this.resetGesture()
+    // A loop seam may fall in the middle of a live long press. Let the
+    // user finish it and see the feedback before returning to autoplay.
+    const hold=this.input?.triple
+    const holding=hold&&(hold.up===undefined||performance.now()/1000-hold.up<.9)
+    if(this.scene&&(phase<this.lastPhase&&!holding||this.currentIndex!==at.index||this.scene!==base||d.pointer!==this.currentPointer||top))this.resetGesture()
     this.currentPointer=d.pointer??'ripple'
     this.lastPhase=phase
     this.currentIndex=at.index
@@ -334,8 +347,9 @@ export class Surface {
       // Quantize real shot time, so a two-minute action has 2,880
       // updates instead of stretching the original 480 samples.
       const samples=Math.max(480,Math.ceil(shotLength(d)*24))
-      const tick=scripted?time:Math.floor(fraction*samples)
+      const tick=this.input?.triple?Math.floor(performance.now()*.06):scripted?time:Math.floor(fraction*samples)
       if(tick!==this.tick||scripted&&this.lastScore!==score){
+        if(this.input?.triple)this.input.triple.time=performance.now()/1000
         const gesture=this.input??(scripted?this.replay.sample(this.layer,time,classic):undefined)
         changed=this.layer.perform(Math.floor(fraction*samples)*20/samples,stamp,gesture)||changed
         this.lastScore=score
@@ -348,7 +362,7 @@ export class Surface {
     if (canvas.width !== width) canvas.width = width
     if (canvas.height !== height) canvas.height = height
     const cut=frames&&!top&&!framing?atJoin(frames,at.index,at.local):undefined
-    const ramp=frames?cut?.ramp:!top&&(d.cuts?.length||d.framing||d.script||d.move==='track')?curtain(d,seconds):undefined
+    const ramp=frames?cut?.ramp:!top&&d.layout!=='triple'&&(d.cuts?.length||d.framing||d.script||d.move==='track')?curtain(d,seconds):undefined
     const pulse=d.pointer==='operate'||d.pointer==='off'?undefined:pointerImpulse(pointer,time,cursor,interaction)
     const motion=top||framing?undefined:clipMotion(d,seconds,fraction,pulse)
     if(motion&&score?.effect){

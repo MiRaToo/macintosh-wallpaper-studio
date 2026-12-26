@@ -41,7 +41,7 @@ export const dimensions = (ratio: Ratio, longSide: number) => {
 
 export const LAYOUTS = {
   plain: '自由画布', scatter: '错落排列', grid: '整齐平铺', focus: '特写', hello: '欢迎窗口',
-  time: '时钟', paint: '画板', control: '控制面板', write:'文稿', desktop:'桌面', patterns:'纹样',
+  time: '时钟', paint: '画板', control: '控制面板', write:'文稿', desktop:'桌面', patterns:'纹样', triple:'一键三连',
 }
 export type Layout = keyof typeof LAYOUTS
 
@@ -56,6 +56,7 @@ export const POSITIONS: Record<Layout, readonly string[]> = {
   control: ['右上','左下','右下'],
   write: ['上格','中格','下格'],
   desktop: ['上中','左上','右上','左下','右下'],
+  triple: ['点赞','投币','收藏'],
   patterns: ['上排三','下排二','上排一','下排四'],
 }
 export const TEXT_FIELDS:Partial<Record<Layout,string>> = {
@@ -159,7 +160,9 @@ export const PRESETS: Preset[] = [
   { name:'几何纹样', color:8, ids:'heart star note flower', layout:'patterns', angle:-16, move:'slide' },
   { name:'居中笑脸', color:0, ids:'mac', layout:'plain', angle:0 },
   { name:'空白画布', color:0, ids:'', layout:'plain', angle:0 },
+  { name:'一键三连', color:5, ids:'thumb-up coin favorite', layout:'triple', angle:0,text:'' },
 ]
+export const TRIPLE=PRESETS.findIndex(p=>p.layout==='triple')
 export const START=PRESETS.findIndex(p=>p.layout==='plain'&&p.ids==='mac')
 export const EMPTY=PRESETS.findIndex(p=>p.layout==='plain'&&!p.ids)
 
@@ -168,6 +171,7 @@ export function preset(index: number, ratio: Ratio = '16:9'): Design {
   return {
     preset:index, layout:p.layout, palette:PALETTES[p.color], ids:p.ids?p.ids.split(' '):[], custom:[],
     ...(p.move==='slide'?{slideAngle:180}:{}),
+    ...(p.layout==='triple'?{script:true,pointer:'operate' as const,shot:6,cameraSpeed:0,effect:'off' as const,transition:'cut' as const}:{}),
     ...(p.layout==='plain'?{cameraSpeed:0,effect:'off' as const}:{}),
     text:p.text ?? 'Hello, Macintosh!', ratio, size:p.size ?? 100, density:p.density ?? 60, angle:p.angle,
     strength:80, gap:7, relief:65, seed:p.seed ?? 0, move:p.move ?? 'wander',

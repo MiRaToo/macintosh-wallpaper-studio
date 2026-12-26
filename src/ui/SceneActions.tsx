@@ -5,7 +5,7 @@ import type { Point } from '../art/bitmap'
 import { Modal, Range, SaveCancel, Toggle } from './parts'
 import type { MotionChange } from './MotionControls'
 
-const names={write:'逐字输入',control:'音量滑块',desktop:'拖放图标',paint:'画板书写'}
+const names={triple:'一键三连',write:'逐字输入',control:'音量滑块',desktop:'拖放图标',paint:'画板书写'}
 export const actionName=(d:Design)=>(names as Partial<Record<Design['layout'],string>>)[d.layout]
 
 function StrokeEditor({design,close,save}:{design:Design;close:()=>void;save:(strokes:Point[][])=>void}){
@@ -61,6 +61,7 @@ export function SceneActions({design:d,change}:{design:Design;change:MotionChang
       {d.script&&d.autoAction!==false&&<button className="small-link" onClick={()=>change({script:true},true)}><RotateCcw size={13}/>试播动作</button>}
       <Toggle label={name} value={!!d.script&&d.autoAction!==false} onChange={autoAction=>change({autoAction,script:true},autoAction)}/>
     </div>
+    {d.layout==='triple'&&<small>播放时长按点赞 1 秒触发三连，短按可分别切换点赞、投币和收藏。仅在画面内模拟。</small>}
     {d.script&&d.autoAction!==false&&<>
       {d.layout==='paint'&&<>
         <label className="action-text">书写内容

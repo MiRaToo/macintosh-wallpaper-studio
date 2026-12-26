@@ -1,3 +1,4 @@
+import { buttonX, labels, rowY } from './triple'
 import { digitData, digits, localTime, clockHands } from './clock'
 import { Bitmap, fitGlyph, type Glyph } from './bitmap'
 import { activeIds, aspect, type Design, type Layout, hasText, tourLayouts } from './design'
@@ -302,6 +303,19 @@ function desk(d: Design, now: Date, f:Pose): Plane {
   const px = Math.round((d.density - 60)*.32)
   const setting=d.fontSize && (d.layout==='write'||d.layout==='hello'||d.layout==='desktop')
     ? sizedText(d.text,d.letterFace,d.layout,d.fontSize) : undefined
+  if(d.layout==='triple'){
+    frame(b,12,29,200,108,'bilibili')
+    for(let i=0;i<3;i++){
+      const x=buttonX(i,d.density)
+      markVacancy(i,x,rowY)
+      if(!items[i])continue
+      const glyph=fitIcon(items[i],31,31)
+      const left=x-Math.floor(glyph[0].length/2),top=rowY-Math.floor(glyph.length/2)
+      record(i,bounds(glyph,left,top))
+      b.paste(glyph,left,top).paste(labels[i],x-16,109)
+    }
+    return {map:b,span:239,travel:.42,placements,vacancy,single:true}
+  }
   if (d.layout==='write') {
     b.fill(0,0,224,168,'check').fill(0,0,224,19,'clear').fill(0,19,224,1)
     b.paste(pixelText('File   Edit   Search   Format',200,12),11,4)
@@ -508,7 +522,7 @@ function composeScene(d: Design, now: Date, seconds: number, ratio:number): Plan
     default: {
       const scene=desk(d,now,f)
       const b=scene.map, height=paperHeight(ratio)
-      if(height===b.height) return scene
+      if(scene.single||height===b.height)return scene
       const map=new Bitmap(b.width,height,true)
       map.fill(0,0,map.width,height,d.layout==='time'?'light':'check')
       map.data.set(b.data,(height-b.height)/2*b.width)
@@ -524,7 +538,7 @@ export function compose(d: Design, now = new Date(), seconds = 0, ratio=aspect(d
   if(d.script&&d.move!=='tour'){
     const base=composeScene(d,now,seconds,16/9)
     const perform=performanceLayer(d,base)
-    const height=base.map.height===168?paperHeight(ratio):base.map.height
+    const height=!base.single&&base.map.height===168?paperHeight(ratio):base.map.height
     const padding=(height-base.map.height)/2
     const map=padding?new Bitmap(base.map.width,height,true):base.map
     if(padding){

@@ -126,7 +126,7 @@ export class MouseReplay {
         ink.data.set(g.ink.data)
         g={...g,ink}
       }
-      const active=gesture(base.layout,point,target,g)
+      const active=gesture(base.layout,point,target,g,{time:at,density:base.density,hold:Math.min(1,(r.end-r.start)*.2)})
       if(active){
         g=active
         if(end!==undefined){
@@ -146,12 +146,13 @@ export class MouseReplay {
         }
         const gap=(this.actions[i+1]?.at??Infinity)-at
         g.down=end===undefined?t-at<Math.min(.095,gap*.55):t<end-1e-8
+        if(g.triple&&!g.down)g.triple.up=end??at+Math.min(.095,gap*.55)
         if(g.down)break
       }
       this.completed=g
       this.next=i+1
       this.points.clear()
     }
-    return g
+    return g?.triple?{...g,triple:{...g.triple,time:t}}:g
   }
 }

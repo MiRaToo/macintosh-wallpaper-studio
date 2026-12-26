@@ -1,3 +1,4 @@
+import { buttons } from './triple'
 import { digits } from './clock'
 import type { Lettering } from './typography'
 import { Bitmap, sprite, type Glyph } from './bitmap'
@@ -461,7 +462,8 @@ export const BUILT_INS: PixelIcon[] = [
   icon('bolt','闪电','符号',lightning),
   icon('flag','旗帜','符号',flag),
   icon('chat','对话框','符号',speech),
-  icon('question','问号','符号',question)
+  icon('question','问号','符号',question),
+  ...buttons.map(b=>icon(b.id,b.name,'符号',b.idle))
 ]
 
 export const BY_ID = Object.fromEntries(BUILT_INS.map(s => [s.id, s])) as Record<string, PixelIcon>

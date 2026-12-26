@@ -1,3 +1,4 @@
+import { animateTriple, pressButton, type TriplePress } from './triple'
 import { Bitmap, type Point } from './bitmap'
 import { period, easing, progressAt, type Design, type Layout } from './design'
 import { actionPhase } from './tracks'
@@ -24,6 +25,10 @@ export function tracking(d:Design,time:number,aspect:number,span:number,travel?:
   const k=t/20-.5
   let x=0,y=0,width=span,sign=1
   switch(layout){
+    case 'triple':{
+      const rad=d.angle*Math.PI/180
+      return {x:d.x,y:d.y,span:span*Math.max(1,aspect*.56)*100/d.size,cos:Math.cos(rad),sin:Math.sin(rad),squash:1,tilt:0}
+    }
     case 'control': x=-14;y=35-4.5*t;width=137;sign=-1;break
     case 'write': x=-26+3.4*t;y=-30+2.9*t;width=162;sign=-1;break
     case 'desktop': x=4+139*(smooth((t-2)/16)-.5);y=27;width=148;break
@@ -53,10 +58,14 @@ export const insidePaper=([x,y]:Point)=>x>=47&&x<=206&&y>=31&&y<=126
 export const penCursor='url("data:image/svg+xml,'+encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path fill="black" stroke="white" d="M1 23L3 16 17 2Q19 0 22 3Q24 5 22 7L8 21Z"/><path stroke="white" d="M3 16L8 21M15 4L20 9M5 16L15 6"/></svg>')+'") 1 22, crosshair'
 
-export type Gesture={start:Point;point:Point;down:boolean;target?:Placement;ink?:Bitmap;alternate?:boolean}
-export function gesture(layout:Layout,start:Point,target?:Placement,previous?:Gesture):Gesture|undefined {
+export type Gesture={start:Point;point:Point;down:boolean;target?:Placement;ink?:Bitmap;alternate?:boolean;triple?:TriplePress}
+export function gesture(layout:Layout,start:Point,target?:Placement,previous?:Gesture,press?:{time:number;density:number;hold?:number}):Gesture|undefined {
   const [x,y]=start
   const g:Gesture={start,point:start,down:true,target}
+  if(layout==='triple'){
+    const triple=pressButton(start,press?.density??60,press?.time??0,previous?.triple,press?.hold)
+    return triple?{...g,triple}:undefined
+  }
   if(layout==='control')return x>=57&&x<=98&&y>=39&&y<=106?g:undefined
   if(layout==='write')return x>=50&&x<=201&&y>=60&&y<=155?g:undefined
   if(layout==='paint' && x>=13&&x<=42&&y>=65&&y<=81){
@@ -268,10 +277,10 @@ function paint(b:Bitmap,t:number,show:boolean,plan:ReturnType<typeof drawing>,g?
 export function performanceLayer(d:Design,base:Plane){
   const {map,placements=[]}=base
   const original=map.data.slice()
-  const b=new Bitmap(map.width,map.height,true)
+  const b=new Bitmap(map.width,map.height,!base.single)
   const type=d.layout==='write'?sizedText(d.text,d.letterFace,'write',d.fontSize??13):undefined
   const plan=d.layout==='paint'?drawing(d):undefined
-  const automatic=['write','paint','control','desktop'].includes(d.layout)
+  const automatic=['write','paint','control','desktop','triple'].includes(d.layout)
   let manual=false
   return (t:number,now:Date,g?:Gesture)=>{
     if(!automatic&&!g&&!manual)return false
@@ -284,6 +293,14 @@ export function performanceLayer(d:Design,base:Plane){
     // early and hold their result instead of jumping back mid-shot.
     const step=rate===0?0:rate<1?10+(t-10)*rate:Math.min(20,2+Math.max(0,t-2)*rate)
     switch(d.layout){
+      case 'triple':{
+        // The three-button loop has its own entrance and exit. Its first
+        // pose has no cursor, including while waiting for the action in point.
+        const beat=rate>=1?Math.min(20,t*rate):rate===0?0:Math.min(t*2,Math.max(20-(20-t)*2,step))
+        const tip=animateTriple(b,placements,beat,g?.triple)
+        if(tip&&show)cursor(b,...tip)
+        break
+      }
       case 'control':volume(b,step,show,d,g);break
       case 'write':manuscript(b,d,type,step,g);break
       case 'desktop':finder(b,placements,step,show,d.dragFrom??3,g);break

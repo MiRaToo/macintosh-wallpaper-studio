@@ -157,7 +157,7 @@ export default function Editor({tryMouseExample,addMouseScene,tracks,focus,inspe
       <div className="row"><h3>预设</h3><LayoutControl design={d} edit={edit}/></div>
       {icons.length>0&&<>
       <Range label="图案大小" min={55} max={175} value={d.size} unit="%" change={size=>edit({size},'size')}/>
-      {(!plain||icons.length>1)&&<Range label={special ? '图案位置' : '排列密度'} min={10} max={100} value={d.density} unit="%" change={density=>edit({density},'density')}/>}
+      {(!plain||icons.length>1)&&<Range label={d.layout==='triple'?'图标间距':special ? '图案位置' : '排列密度'} min={10} max={100} value={d.density} unit="%" change={density=>edit({density},'density')}/>}
       <Range label="倾斜角度" step={.5} min={-45} max={45} value={d.angle} unit="°" change={angle=>edit({angle},'angle')}/>
       </>}
     </section>
