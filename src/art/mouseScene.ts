@@ -1,5 +1,5 @@
 import { Bitmap, type Point } from './bitmap'
-import { clipCamera, pointOnPlane, scoreCamera, type Camera } from './camera'
+import { clipCamera, panelPoint, pointOnPlane, scoreCamera, type Camera } from './camera'
 import { hit, type Plane } from './compose'
 import { aspect, shotLength, type Design } from './design'
 import { cueTime, cursorPoint, activePath, doubleGap, type CursorFrame, type CursorPoint } from './mouse'
@@ -12,13 +12,12 @@ import { resolveClips } from './tracks'
 // Live input, the path editor and offline playback share one coordinate
 // system. Portrait paper has a backing margin that isn't part of the scene.
 export function scenePoint(plane:Plane,cam:Camera,dx:number,dy:number){
-  const p=pointOnPlane(cam,dx,dy)
-  const x=p.x+cam.x,y=p.y+cam.y
+  const {x,y,panel}=panelPoint(cam,dx,dy)
   const pixel=(n:number,w:number)=>Math.floor(plane.single?n+w/2:((n+w/2)%w+w)%w)
   const padding=plane.padding??0
   const point:Point=[pixel(x,plane.map.width),pixel(y,plane.map.height)-padding]
   const item=hit(plane,x,y)
-  return {point,target:item&&{...item,top:item.top-padding}}
+  return {point,target:item&&{...item,top:item.top-padding},panel}
 }
 
 export function screenPoint(plane:Plane,cam:Camera,ratio:number,[px,py]:Point):CursorPoint{
@@ -119,15 +118,16 @@ export class MouseReplay {
         const {x,y}=cursorPoint(r,time)
         return scenePoint(plane,cam,x/100-.5,(y/100-.5)/ratio)
       }
-      const {point,target}=project(at)
+      const {point,target,panel}=project(at)
       // A partial stroke must not change the saved canvas for previous strokes.
       if(g?.ink){
         const ink=new Bitmap(g.ink.width,g.ink.height)
         ink.data.set(g.ink.data)
         g={...g,ink}
       }
-      const active=gesture(base.layout,point,target,g,{time:at,density:base.density,hold:Math.min(1,(r.end-r.start)*.2)})
+      const active=gesture(base.layout,point,target,g?.panel===panel?g:undefined,{time:at,density:base.density,hold:Math.min(1,(r.end-r.start)*.2)})
       if(active){
+        if(panel!==undefined)active.panel=panel
         g=active
         if(end!==undefined){
           const until=Math.min(t,end)

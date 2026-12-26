@@ -25,7 +25,7 @@ for (const page of [app,player,mouse,triple,specimens]) {
 assert.ok(app.includes('third-party-notices'))
 const exampleTriple=scenePreset(TRIPLE)
 assert.deepEqual(await readArtworkFile(new File([triple],'Macintosh-Triple.html',{type:'text/html'})),
-  {name:'一键三连',design:exampleTriple,elapsed:period(exampleTriple)/2})
+  {name:'一键三连',design:exampleTriple,elapsed:period(exampleTriple)*.8})
 const actions=await readArtworkFile(new File([mouse],'Macintosh-Mouse.html',{type:'text/html'}))
 const example=mouseExample()
 assert.deepEqual(actions.design,example)

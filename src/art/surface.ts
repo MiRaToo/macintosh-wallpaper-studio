@@ -9,7 +9,7 @@ import { actionTime, insidePaper, penCursor, curtain, dragGesture, gesture, type
 import { playlist, shotLength } from './design'
 import { pose } from './actors'
 import { compose, hit, patternKey, type Plane } from './compose'
-import { scoreCamera, clipCamera, colors, pointOnPlane, topCamera, type TopView, type Camera, type RGB } from './camera'
+import { activePanel, scoreCamera, clipCamera, colors, panelPoint, topCamera, type TopView, type Camera, type RGB } from './camera'
 import { aspect, type Design } from './design'
 import { FRAGMENT, VERTEX } from './shaders'
 import { clipMotion, resolveClips } from './tracks'
@@ -78,7 +78,7 @@ class GLRenderer {
     gl.linkProgram(program)
     if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program)||'Program error')
     gl.useProgram(program)
-    for(const key of ['singlePanel','smoothEdges','viewport','paper','light','ink','plane','origin','rotation','lens','finish','sweep','curtain','pointerField','cursorRect','clickRing']) {
+    for(const key of ['singlePanel','smoothEdges','viewport','paper','light','ink','plane','origin','panelStep','rotation','lens','finish','sweep','curtain','pointerField','cursorRect','clickRing']) {
       this.uniforms[key]=gl.getUniformLocation(program,key)
     }
     const position = gl.getAttribLocation(program,'position')
@@ -103,20 +103,27 @@ class GLRenderer {
   }
   private width=0
   private height=0
+  private idle?:Plane['idle']
   private rgba=new Uint8Array()
   private blur=new Uint8Array()
   update(plane: Plane) {
     const {gl}=this
     const {width:w,height:h}=plane.map
-    const fresh=this.width!==w||this.height!==h
+    const fresh=this.width!==w||this.height!==h||this.idle!==plane.idle
     if(fresh){
       this.width=w;this.height=h
+      this.idle=plane.idle
       this.rgba=new Uint8Array(w*h*4)
       this.blur=new Uint8Array(w*h)
+      // The second row is immutable. Only upload it when the scene changes.
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,plane.idle?2*h:h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+      if(plane.idle){
+        const idle=pixels({...plane,map:plane.idle},this.rgba,this.blur,true)
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,h,w,h,gl.RGBA,gl.UNSIGNED_BYTE,idle)
+      }
     }
     const data=pixels(plane,this.rgba,this.blur,fresh)
-    if(fresh)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,data)
-    else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data)
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data)
   }
   paint(d: Design, plane: Plane, cam: Camera, shades: Shades,fx:Fields,cursor?:CursorPaint) {
     const {gl,uniforms:u}=this
@@ -127,6 +134,7 @@ class GLRenderer {
     gl.uniform1i(u.smoothEdges,d.layout==='triple'?1:0)
     gl.uniform2f(u.plane,plane.map.width,plane.map.height)
     gl.uniform2f(u.origin,cam.x,cam.y)
+    gl.uniform3f(u.panelStep,cam.repeat?.x??0,cam.repeat?.y??0,plane.idle?.5:1)
     gl.uniform2f(u.rotation,cam.cos,cam.sin)
     gl.uniform3f(u.lens,cam.span,cam.squash,cam.tilt)
     gl.uniform3f(u.finish,d.gap/100,d.strength/100,d.relief/100)
@@ -171,7 +179,7 @@ class ClassicRenderer {
         const top=Math.max(0,Math.floor((-ey-y)/size)*size)
         const right=Math.min(tw,ex-x), bottom=Math.min(th,ey-y)
         for(let t=top;t<bottom;t+=size)for(let l=left;l<right;l+=size){
-          const key=t*tw+l
+          const key=t*tw+l+(plane.idle===map?tw*th:0)
           let tile=this.cache.get(key)
           if(!tile){
             tile=new Path2D()
@@ -202,7 +210,17 @@ class ClassicRenderer {
     c.shadowOffsetY=scale*.42
     c.shadowBlur=scale*1.1
     const moving=fx.transition || fx.dissolve!==-2 || fx.wave!==-2 || fx.power!==0
-    c.fill(moving ? movingPath(plane,cam,w,h,d.gap/200,fx) : this.paths(plane,cam,scale,w,h,d.gap/200))
+    const draw=(sheet:Plane,view:Camera)=>c.fill(moving ? movingPath(sheet,view,w,h,d.gap/200,fx) : this.paths(sheet,view,scale,w,h,d.gap/200))
+    if(cam.repeat){
+      const r=cam.repeat
+      const center=panelPoint(cam,0,0)
+      const idle=plane.idle?{...plane,map:plane.idle}:plane
+      const count=Math.ceil(Math.hypot(w,h/cam.squash)/(2*scale*Math.hypot(r.x,r.y)))+1
+      for(let i=-count;i<=count;i++){
+        const active=center.panel!+i===r.turn
+        draw(active?plane:idle,{...cam,x:center.x-i*r.x,y:center.y-i*r.y})
+      }
+    }else draw(plane,cam)
     c.restore()
     if(cursor)paintClassicCursor(c,cursor)
   }
@@ -213,6 +231,7 @@ export class Surface {
   private key = ''
   private layer?: Plane
   private input?:Gesture
+  private panel?:number
   private replay=new MouseReplay()
   private contact?:number
   private tick=-1
@@ -241,7 +260,7 @@ export class Surface {
     if(!this.scene||!e.isPrimary||this.pointer!=='operate')return false
     const location=this.eventPoint(e)
     if(!location)return false
-    const {point,target}=location
+    const {point,target,panel}=location
     const down=e.type==='pointerdown'
     const pen=this.scene.layout==='paint'&&insidePaper(point)
     let overButton=false
@@ -257,8 +276,9 @@ export class Surface {
     }
     if(down?e.button!==0:e.pointerId!==this.contact)return (pen||overButton)&&e.type==='pointermove'
     if(down){
-      const g=gesture(this.scene.layout,point,target,this.input,{time:performance.now()/1000,density:this.scene.density})
+      const g=gesture(this.scene.layout,point,target,this.input?.panel===panel?this.input:undefined,{time:performance.now()/1000,density:this.scene.density})
       if(!g||g.triple&&g.triple.slot>=this.scene.ids.length)return false
+      g.panel=panel
       this.input=g
       this.contact=e.pointerId
       this.canvas.setPointerCapture(e.pointerId)
@@ -352,6 +372,7 @@ export class Surface {
       if(tick!==this.tick||scripted&&this.lastScore!==score){
         if(this.input?.triple)this.input.triple.time=performance.now()/1000
         const gesture=this.input??(scripted?this.replay.sample(this.layer,time,classic):undefined)
+        this.panel=gesture?.panel
         changed=this.layer.perform(Math.floor(fraction*samples)*20/samples,stamp,gesture)||changed
         this.lastScore=score
         this.tick=tick
@@ -382,16 +403,15 @@ export class Surface {
         d.layout==='write'&&point[0]>=50&&point[0]<=201&&point[1]>=60&&point[1]<=155?'text':'arrow'
       sprite=cursorPaint(cursor,icon,width,height)
     }
-    this.engine.paint(finish,this.layer,this.current,paper(d,seconds,frames,cut),fx,sprite)
+    this.engine.paint(finish,this.layer,activePanel(this.current,this.panel),paper(d,seconds,frames,cut),fx,sprite)
   }
   pick(dx:number,dy:number){
     if(!this.current||!this.layer?.placements)return
-    const p=pointOnPlane(this.current,dx,dy)
-    const x=p.x+this.current.x,y=p.y+this.current.y
+    const {x,y,ox,oy}=panelPoint(this.current,dx,dy)
     const item=hit(this.layer,x,y)
     if(!item)return
     const nearest=(n:number,start:number,length:number)=>start-length/2+Math.floor((n-start+length/2)/length)*length
-    return {...item,x:nearest(x,item.left,this.layer.map.width),y:nearest(y,item.top,this.layer.map.height)}
+    return {...item,x:ox+nearest(x,item.left,this.layer.map.width),y:oy+nearest(y,item.top,this.layer.map.height)}
   }
   get tile(){return this.layer?.map}
   get vacancy(){return this.layer?.vacancy}

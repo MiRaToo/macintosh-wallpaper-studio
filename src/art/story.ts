@@ -61,7 +61,7 @@ export const insidePaper=([x,y]:Point)=>x>=47&&x<=206&&y>=31&&y<=126
 export const penCursor='url("data:image/svg+xml,'+encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path fill="black" stroke="white" d="M1 23L3 16 17 2Q19 0 22 3Q24 5 22 7L8 21Z"/><path stroke="white" d="M3 16L8 21M15 4L20 9M5 16L15 6"/></svg>')+'") 1 22, crosshair'
 
-export type Gesture={start:Point;point:Point;down:boolean;target?:Placement;ink?:Bitmap;alternate?:boolean;triple?:TriplePress}
+export type Gesture={start:Point;point:Point;down:boolean;target?:Placement;ink?:Bitmap;alternate?:boolean;triple?:TriplePress;panel?:number}
 export function gesture(layout:Layout,start:Point,target?:Placement,previous?:Gesture,press?:{time:number;density:number;hold?:number}):Gesture|undefined {
   const [x,y]=start
   const g:Gesture={start,point:start,down:true,target}
@@ -279,7 +279,7 @@ function paint(b:Bitmap,t:number,show:boolean,plan:ReturnType<typeof drawing>,g?
 // into the middle of the portrait backing sheet only when its bits change.
 export function performanceLayer(d:Design,base:Plane){
   const {map,placements=[]}=base
-  const original=map.data.slice()
+  const original=base.idle?.data??map.data.slice()
   const b=new Bitmap(map.width,map.height,!base.single)
   const type=d.layout==='write'?sizedText(d.text,d.letterFace,'write',d.fontSize??13):undefined
   const plan=d.layout==='paint'?drawing(d):undefined

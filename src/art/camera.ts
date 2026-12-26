@@ -42,6 +42,23 @@ function slideDistance(d:Design,time:number){
   const turn=cameraPosition(d,time)
   return 224*(Math.floor(turn)+progressAt(turn-Math.floor(turn),easing(d)))
 }
+
+// A single column of windows follows the direction dial. Project the window
+// and its shadow onto the travel axis to leave a gap at every tilt.
+function windowSlide(d:Design,time:number,direction:number){
+  const v=slideVector(direction,d.angle)
+  const length=Math.hypot(v.x,v.y)
+  const x=v.x/length,y=v.y/length
+  const pitch=204*Math.abs(x)+112*Math.abs(y)+24
+  // Keep the acting window central during the hold. Change copies only
+  // at the start of a new action, when the icons are idle.
+  const position=cameraPosition(d,time)
+  const phase=progressAt(position-Math.floor(position),easing(d))
+  const pass=Math.floor(phase+.5)
+  const repeat={x:x*pitch,y:y*pitch,turn:Math.floor(position)+pass}
+  const offset=phase-pass
+  return {x:repeat.x*offset,y:repeat.y*offset,repeat}
+}
 // Rebase on the current frame before changing the path. This also lets a
 // pre-direction artwork adopt the new controls without losing its crop.
 export function switchPath(d:Design,time:number,slideReturn:boolean,live:Pick<Camera,'x'|'y'>,slideAngle=d.slideAngle??180):Partial<Design>{
@@ -50,6 +67,10 @@ export function switchPath(d:Design,time:number,slideReturn:boolean,live:Pick<Ca
 }
 export function turnSlide(d:Design,seconds:number,slideAngle:number):Partial<Design>{
   if(!flowing(d))return {slideAngle}
+  if(d.layout==='triple'){
+    const old=windowSlide(d,seconds,d.slideAngle!),next=windowSlide(d,seconds,slideAngle)
+    return {slideAngle,x:d.x+old.x-next.x,y:d.y+old.y-next.y}
+  }
   const old=slideVector(d.slideAngle!,d.angle),next=slideVector(slideAngle,d.angle)
   const distance=slideDistance(d,seconds)
   return {slideAngle,x:d.x+(old.x-next.x)*distance,y:d.y+(old.y-next.y)*distance}
@@ -58,14 +79,21 @@ export function turnSlide(d:Design,seconds:number,slideAngle:number):Partial<Des
 // An arbitrary heading need not hit a tile boundary exactly. A recorded
 // loop retraces the selected axis, starting at the live viewing position.
 export function movieCamera(d:Design,time:number):Partial<Design>{
-  if(!flowing(d))return {}
+  if(!flowing(d)||d.layout==='triple')return {}
   const v=slideVector(d.slideAngle!,d.angle)
   const distance=slideDistance(d,time)
   return {slideReturn:true,cameraOffset:0,x:d.x+v.x*distance,y:d.y+v.y*distance}
 }
 
-export function camera(d: Design, plane: Plane, time: number, aspect: number) {
+export type Camera = ReturnType<typeof tracking> & {repeat?:{x:number;y:number;turn:number}}
+
+export function camera(d: Design, plane: Plane, time: number, aspect: number):Camera {
   if(d.move==='track')return tracking(d,time,aspect,plane.span)
+  if(d.layout==='triple'&&flowing(d)){
+    const {cos,sin,squash,half}=tripleFrame(d.angle,aspect)
+    const {x,y,repeat}=windowSlide(d,time,d.slideAngle!)
+    return {x:d.x+x,y:d.y+y,repeat,span:2*half*100/d.size,cos,sin,squash,tilt:0}
+  }
   const u = cameraProgress(d,time)
   const phase = plane.stops?u:progressAt(u,easing(d))
   const a = phase * 2 * Math.PI
@@ -127,7 +155,6 @@ export function camera(d: Design, plane: Plane, time: number, aspect: number) {
   const rad = angle*Math.PI/180
   return { span, cos:Math.cos(rad), sin:Math.sin(rad), x,y, squash:d.layout==='triple'?1:.805, tilt:d.layout==='triple'?0:.135 }
 }
-export type Camera = ReturnType<typeof camera>
 
 // Scene-following pans use the action clock. A closed orbit keeps the
 // continuous lens clock through speed changes and split timeline clips.
@@ -164,6 +191,23 @@ export function pointOnPlane(cam: Camera, dx: number, dy: number) {
   const perspective = cam.span/(1 + dy*cam.tilt)
   const px = dx * perspective, py = dy * perspective / cam.squash
   return { x:px*cam.cos + py*cam.sin, y:py*cam.cos - px*cam.sin }
+}
+
+// Match the shader's choice of copy for both live hits and recorded paths.
+export function panelPoint(cam:Camera,dx:number,dy:number){
+  const p=pointOnPlane(cam,dx,dy)
+  const x=p.x+cam.x,y=p.y+cam.y,r=cam.repeat
+  const n=r?Math.round((x*r.x+y*r.y)/(r.x*r.x+r.y*r.y)):0
+  const ox=r?n*r.x:0,oy=r?n*r.y:0
+  return {x:x-ox,y:y-oy,ox,oy,panel:r?r.turn+n:undefined}
+}
+
+// Keep a held button on the same window as it crosses the loop boundary.
+export function activePanel(cam:Camera,panel?:number):Camera{
+  const r=cam.repeat
+  if(!r||panel===undefined||panel===r.turn)return cam
+  const n=panel-r.turn
+  return {...cam,x:cam.x-n*r.x,y:cam.y-n*r.y}
 }
 
 // These are workspace units, kept out of Design, undo history and exports.

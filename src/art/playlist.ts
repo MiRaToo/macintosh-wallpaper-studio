@@ -5,6 +5,8 @@ import { EMPTY, START, TRIPLE, PRESETS, period, usedDesign, playlist, preset, sh
 export const classic=[0,6,12,13,5,3]
 export const interactive=[TRIPLE,...classic]
 export const catalog=[START,EMPTY,...interactive,1,4,8,14]
+// Open as the hold begins, once all three icons and labels are on screen.
+export const scenePreviewStart=(d:Design)=>period(d)*(d.layout==='triple'?.8:.65)
 export function sceneName(d:Design){
   return PRESETS[d.preset]?.layout===d.layout?PRESETS[d.preset].name:'自定画面'
 }

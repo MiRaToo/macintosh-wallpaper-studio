@@ -15,6 +15,7 @@ uniform vec2 plane;
 uniform bool singlePanel;
 uniform bool smoothEdges;
 uniform vec2 origin;
+uniform vec3 panelStep;
 uniform vec2 rotation;
 uniform vec3 ink;
 uniform vec3 paper;
@@ -29,9 +30,12 @@ uniform sampler2D cursorAtlas;
 uniform vec4 cursorRect;
 uniform vec4 clickRing;
 
+float panelRow = 0.;
 vec4 sampleMap(vec2 p) {
   if(singlePanel && (any(lessThan(p,vec2(0.)))||any(greaterThanEqual(p,plane))))return vec4(0.);
-  return texture2D(pattern, fract(p/plane));
+  vec2 uv = fract(p/plane);
+  uv.y = (uv.y+panelRow)*panelStep.z;
+  return texture2D(pattern, uv);
 }
 
 void main(){
@@ -71,8 +75,16 @@ void main(){
   }
   vec2 v = (screen - viewport*.5-shift*unit)/viewport.x;
   vec2 q = vec2(v.x, v.y/lens.y) * lens.x/(1.+lens.z*v.y);
-  vec2 p = mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*q + origin + plane*.5;
+  vec2 p = mat2(rotation.x,-rotation.y,rotation.y,rotation.x)*q + origin;
+  // Measure the footprint before wrapping so the join cannot blur a row.
   vec2 dp = max(fwidth(p)*.54, vec2(.0001));
+  float step2 = dot(panelStep.xy,panelStep.xy);
+  if(step2>0.){
+    float index = floor(dot(p,panelStep.xy)/step2+.5);
+    p -= panelStep.xy*index;
+    if(index!=0. && panelStep.z<1.)panelRow=1.;
+  }
+  p += plane*.5;
   vec4 tile = sampleMap(floor(p)+.5);
   float bit = tile.r;
   vec2 cell = fract(p)-.5;

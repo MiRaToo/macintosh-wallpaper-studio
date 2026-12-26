@@ -45,14 +45,17 @@ export function movingPath(plane:Plane,cam:Camera,w:number,h:number,inset:number
   const limitX=w/2+margin,limitY=h/2+margin
   const rx=Math.abs(cam.cos),ry=Math.abs(cam.sin)
   const ex=rx*limitX/sx+ry*limitY/sy,ey=ry*limitX/sx+rx*limitY/sy
-  const left=Math.floor(cx-ex),top=Math.floor(cy-ey)
+  const left=Math.max(plane.single?0:-Infinity,Math.floor(cx-ex))
+  const top=Math.max(plane.single?0:-Infinity,Math.floor(cy-ey))
+  const right=plane.single?Math.min(tw,cx+ex):cx+ex
+  const bottom=plane.single?Math.min(th,cy+ey):cy+ey
   const path=new Path2D()
   const initial=((left%tw)+tw)%tw
-  for(let row=top;row<cy+ey;row++){
+  for(let row=top;row<bottom;row++){
     const start=((row%th+th)%th)*tw
     const dy=row-cy+.5
     let column=initial
-    for(let col=left;col<cx+ex;col++){
+    for(let col=left;col<right;col++){
       const i=start+column
       if(++column===tw)column=0
       const bit=data[i]

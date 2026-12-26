@@ -21,7 +21,7 @@ import Preview from './ui/Preview'
 import Editor from './ui/Editor'
 import Sequence from './ui/Sequence'
 import { enablePath } from './art/mouse'
-import { asScene, locate, scenePreset, sceneSeconds, seekScene } from './art/playlist'
+import { asScene, locate, scenePreset, scenePreviewStart, sceneSeconds, seekScene } from './art/playlist'
 import Palette from './ui/Palette'
 import Library from './ui/Library'
 import Collection from './ui/Collection'
@@ -147,8 +147,7 @@ function App(){
     if(frames)update(frames.map((f,i)=>i===index?base:f),index)
     else {
       const next={...base,score:program.score,sequence:program.sequence,solo:program.solo,speed:design.speed}
-      const start=base.layout==='triple'?.5:.65
-      change(next,playing&&base.script&&base.layout!=='scatter' ? start*period(next) : 0)
+      change(next,playing&&base.script&&base.layout!=='scatter' ? scenePreviewStart(next) : 0)
     }
   }
   function loadArtwork({design:next,elapsed:time,name:title}:Artwork) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compose } from '../src/art/compose'
 import { aspect, period, RATIOS, TRIPLE, validDesign, type Ratio } from '../src/art/design'
-import { camera, clipCamera, scoreCamera } from '../src/art/camera'
+import { activePanel, camera, clipCamera, movieCamera, scoreCamera, turnSlide } from '../src/art/camera'
 import { MouseReplay, scenePoint, screenPoint } from '../src/art/mouseScene'
 import { templatePath } from '../src/art/mouseTemplates'
 import { catalog, classic, interactive, scenePreset } from '../src/art/playlist'
@@ -68,9 +68,53 @@ test('a tap toggles only its own button, a one-second hold on like lights all th
   assert.equal(pressButton([4,3],60,0),undefined)
 })
 
-test('the tilted window stays in motion, on screen and clickable throughout every crop',()=>{
+test('the default slides straight up at constant speed, including the handoff between windows',()=>{
+  assert.equal(d.move,'slide')
+  assert.equal(d.slideAngle,270)
+  assert.ok(!d.slideReturn)
+  assert.deepEqual(movieCamera(d,2),{})
   for(const ratio of Object.keys(RATIOS) as Ratio[]){
     const frame=scenePreset(TRIPLE,ratio),plane=compose(frame,now),ar=aspect(ratio)
+    const at=(i:number)=>camera(frame,plane,i*period(frame)/300,ar)
+    const center=(i:number,panel:number)=>screenPoint(plane,activePanel(at(i),panel),ar,[112,81])
+    const first=center(0,0),next=center(0,1),last=center(300,1)
+    const rise=(next.y-first.y)/300
+    assert.ok(rise>0)
+    assert.deepEqual(last,first)
+    for(let i=0;i<=300;i++){
+      const cam=at(i)
+      assert.ok(Math.abs(center(i,0).x-first.x)<1e-8)
+      assert.ok(Math.abs(center(i,0).y-first.y+rise*i)<1e-8)
+      let visible=0
+      for(const panel of [-1,0,1,2])for(let slot=0;slot<3;slot++){
+        const p=screenPoint(plane,activePanel(cam,panel),ar,[buttonX(slot,d.density),rowY])
+        if(p.y<0||p.y>100)continue
+        visible++
+        const hit=scenePoint(plane,cam,p.x/100-.5,(p.y/100-.5)/ar)
+        assert.equal(hit.panel,panel)
+        assert.equal(tripleSlot(hit.point,d.density),slot)
+      }
+      assert.ok(visible>0)
+    }
+  }
+})
+
+test('steering the scrolling window keeps its current position and can switch to a return path',()=>{
+  const plane=compose(d,now),ratio=aspect(d.ratio)
+  const at=(frame:typeof d,t:number)=>camera(frame,plane,t,ratio)
+  const old=at(d,23)
+  const turned={...d,...turnSlide(d,23,0)}
+  const next=at(turned,23)
+  assert.ok(Math.hypot(next.x-old.x,next.y-old.y)<1e-8)
+  const point=(t:number)=>screenPoint(plane,at(turned,t),ratio,[112,81])
+  assert.ok(point(23.1).x>point(23).x)
+  assert.ok(Math.abs(point(23.1).y-point(23).y)<1e-8)
+  assert.equal(at({...d,slideReturn:true},0).repeat,undefined)
+})
+
+test('saved classic orbits still keep the tilted window on screen and clickable in every crop',()=>{
+  for(const ratio of Object.keys(RATIOS) as Ratio[]){
+    const frame={...scenePreset(TRIPLE,ratio),move:'track' as const},plane=compose(frame,now),ar=aspect(ratio)
     const duration=period(frame),at=(t:number)=>camera(frame,plane,t,ar)
     const start=at(0)
     assert.ok(start.sin<0)
@@ -94,11 +138,13 @@ test('the tilted window stays in motion, on screen and clickable throughout ever
   }
 })
 
-test('speed cuts and the editable camera track can pause and resume the orbit',()=>{
+test('speed cuts and the editable camera track can pause and resume the upward slide',()=>{
   const plane=compose(d,now),ar=aspect(d.ratio)
   const fixed={move:regions([d],undefined,'move').map(r=>({...r,move:'fixed' as const}))}
   const still=scoreCamera([d],fixed,0,d,plane,ar)
-  assert.deepEqual(still,{...camera(d,plane,0,ar),x:0,y:0})
+  const {repeat,...centered}=camera(d,plane,0,ar)
+  assert.ok(repeat)
+  assert.deepEqual(still,centered)
   assert.deepEqual(scoreCamera([d],fixed,3,d,plane,ar),still)
   const frame={...d,cuts:[{lane:'cameraSpeed' as const,at:.25,value:0},{lane:'cameraSpeed' as const,at:.5,value:2}]}
   const frames=[frame],score={cameraSpeed:regions(frames,undefined,'cameraSpeed')}

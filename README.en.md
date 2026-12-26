@@ -22,7 +22,7 @@ Open **单幕预设 → 互动** to play any of the six interactive scenes separ
 
 Use **动作** for typing, selection, pointer gestures, and animated speaker patterns. The speaker follows an animation cycle without sampling audio. HTML retains live interaction. Video renders the automatic choreography.
 
-**One-click triple.** Open **互动 → 一键三连** for a Bilibili-inspired pixel animation. The window tilts 18° and drifts in a continuous ten-second orbit. Hold Like for one second to light all three icons, or click Like, Coin and Favorite separately. These interactions stay inside the wallpaper. The offline demo is in `dist/Macintosh-Triple.html`.
+**One-click triple.** Open **互动 → 一键三连** for a Bilibili-inspired pixel animation. The windows tilt 18° and scroll steadily upward, with a new window entering from below every ten seconds. Hold Like for one second to light all three icons, or click Like, Coin and Favorite separately. These interactions stay inside the wallpaper. The offline demo is in `dist/Macintosh-Triple.html`.
 
 **Reuse an animation.** Press **B** and drag a box across camera, speed, effect and pointer tracks. Shift-click to toggle individual marks. Choose **选整段** to include an entire pointer path with its clicks and drags. Drag the selection to retime it or Option/Alt-drag to duplicate it. Copy and paste at the playhead with **⌘C / ⌘V** (Ctrl on Windows). The arrow next to **粘贴** lets you paste at a preset’s start using original timing or **适配时长** to fit its duration. Click the selection count to loop the result.
 

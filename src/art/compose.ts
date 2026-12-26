@@ -15,6 +15,7 @@ export type Placement = { key:string; id:string; left:number; top:number; w:numb
 type Vacancy={x:number;y:number}
 export type Plane = {
   perform?:(t:number,now:Date,g?:Gesture)=>boolean
+  idle?: Bitmap
   padding?:number
   single?:boolean; map: Bitmap; span: number; travel: number; stops?:Stop[]; placements?:Placement[]; vacancy?:Vacancy }
 type Stamp = [id: string, x: number, y: number]
@@ -537,6 +538,11 @@ function composeScene(d: Design, now: Date, seconds: number, ratio:number): Plan
 export function compose(d: Design, now = new Date(), seconds = 0, ratio=aspect(d.ratio)): Plane {
   if(d.script&&d.move!=='tour'){
     const base=composeScene(d,now,seconds,16/9)
+    // Adjacent windows wait their turn without a duplicate pointer or burst.
+    if(d.layout==='triple'){
+      base.idle=base.map
+      base.map=new Bitmap(base.idle.width,base.idle.height,true)
+    }
     const perform=performanceLayer(d,base)
     const height=!base.single&&base.map.height===168?paperHeight(ratio):base.map.height
     const padding=(height-base.map.height)/2

@@ -153,7 +153,7 @@ export default function Export({design,close,elapsed,now,suggestedName,rememberN
               </select><ChevronDown size={15}/></span>
             </div>
             <p className={unavailable?'error':'muted'}>{unavailable?'当前浏览器无法编码视频。可以导出动态网页，或使用支持 WebCodecs 的浏览器。':
-              '30 帧/秒，优先生成 MP4。原速保留当前倍速，其他时长会将一整圈动画调整到所选秒数。视频不含实时鼠标互动。'+(flowing(design)&&!playlist(design)&&!design.script?'视频沿所选方向往返，确保首尾衔接。':'')+(playlist(design)?.some(f=>f.layout==='time'||f.ids.some(id=>['watch','clock','digital'].includes(id)))||design.layout==='time'||design.move==='tour'||design.ids.some(id=>['watch','clock','digital'].includes(id))?'循环视频中的时钟固定在当前时刻。':'')}</p>
+              '30 帧/秒，优先生成 MP4。原速保留当前倍速，其他时长会将一整圈动画调整到所选秒数。视频不含实时鼠标互动。'+(flowing(design)&&design.layout!=='triple'&&!playlist(design)&&!design.script?'视频沿所选方向往返，确保首尾衔接。':'')+(playlist(design)?.some(f=>f.layout==='time'||f.ids.some(id=>['watch','clock','digital'].includes(id)))||design.layout==='time'||design.move==='tour'||design.ids.some(id=>['watch','clock','digital'].includes(id))?'循环视频中的时钟固定在当前时刻。':'')}</p>
           </> : <div className="row">
             <span>文件格式</span>
             <div className="binary">

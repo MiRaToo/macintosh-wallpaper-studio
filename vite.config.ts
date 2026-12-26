@@ -5,9 +5,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { standaloneDocument } from './src/art/document'
-import { period, TRIPLE } from './src/art/design'
+import { TRIPLE } from './src/art/design'
 import { mouseExample } from './src/art/example'
-import { demoDesign, scenePreset, seekScene } from './src/art/playlist'
+import { demoDesign, scenePreset, scenePreviewStart, seekScene } from './src/art/playlist'
 
 function thirdPartyNotices() {
   const lock=JSON.parse(readFileSync('package-lock.json','utf8')) as {
@@ -72,7 +72,7 @@ export default defineConfig({
         const demo=standaloneDocument(demoDesign(),0,player)
         writeFileSync(resolve(dir,'Macintosh-Live.html'),demo)
         const triple=scenePreset(TRIPLE)
-        writeFileSync(resolve(dir,'Macintosh-Triple.html'),standaloneDocument(triple,period(triple)/2,player,'一键三连'))
+        writeFileSync(resolve(dir,'Macintosh-Triple.html'),standaloneDocument(triple,scenePreviewStart(triple),player,'一键三连'))
         const mouse=mouseExample()
         writeFileSync(resolve(dir,'Macintosh-Mouse.html'),standaloneDocument(mouse,seekScene(mouse,0,0),player,'鼠标互动 · 六幕示例'))
         // Keep the old renderer isolated in the comparison page. The
