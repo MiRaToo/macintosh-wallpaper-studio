@@ -1,9 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { TrackPanel } from './Framing'
 import { isLane, type Tools } from './trackTools'
 import { join, transitions, type Focus, type Transition } from '../art/timeline'
-import type { Region } from '../art/score'
-import { type Lane } from '../art/tracks'
 import { sceneName } from '../art/playlist'
 import { actionName } from './SceneActions'
 import { SlidersHorizontal, ChevronDown, ChevronRight, Plus, RotateCcw, Shuffle, Check, Pencil } from 'lucide-react'
@@ -55,7 +53,6 @@ function LayoutControl({design,edit}:Pick<Props,'design'|'edit'>) {
 }
 
 export default function Editor({tryMouseExample,addMouseScene,tracks,focus,inspect,frames,index,previewJoin,design:d,edit,reset,randomize,palette,library,motion}:Props) {
-  const [copied,copy]=useState<Partial<Record<Lane,Region>>>({})
   const panels={preset:'画面',move:'镜头',cameraSpeed:'速度',action:'动作',pointer:'互动',effect:'特效',transition:'转场'}
   const panel=focus
   const aside=useRef<HTMLElement>(null)
@@ -166,7 +163,7 @@ export default function Editor({tryMouseExample,addMouseScene,tracks,focus,inspe
     </section>
     <button className="button random" onClick={randomize}><Shuffle size={17}/>随机生成</button>
     </div>:<section className={'motion-panel editor-motion panel-'+panel} key={panel}>
-      {tracks&&isLane(focus)&&<TrackPanel tools={tracks} copied={copied[focus]} copy={r=>copy({...copied,[focus]:r})}/>}
+      {tracks&&isLane(focus)&&<TrackPanel tools={tracks} copied={tracks.clipboard.clips[focus]} copy={tracks.copyClip}/>}
       {!current&&(panel==='move'||panel==='cameraSpeed')&&<Lens design={d} change={motion} section={panel==='move'?'move':'speed'}/>}
       {panel==='action'&&actionName(d)&&<div className="motion-group action-time">
         <div className="row"><h4>幕内动作区间</h4><small>{label(to-from)}</small></div>

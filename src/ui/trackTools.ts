@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { allMarks, collect, type Selection } from '../art/keySelection'
 import { toast } from 'sonner'
 import type { Design } from '../art/design'
 import { templatePath, type PathTemplate } from '../art/mouseTemplates'
@@ -10,11 +12,24 @@ export type MouseTab='path'|'events'|'reaction'
 export type PreviewRange={start:number;end:number}
 export const isLane=(key:Focus):key is Lane=>lanes.includes(key as Lane)
 export const names={move:'运镜',cameraSpeed:'速度',effect:'特效',pointer:'互动'}
+// Keep the inspector's per-lane memory. A complete clip copied in either
+// surface can also be pasted from the other, even after changing presets.
+export function useTrackClipboard(){
+  const [packet,setPacket]=useState<Selection>()
+  const [clips,setClips]=useState<Partial<Record<Lane,Region>>>({})
+  function store(s:Selection){
+    setPacket(s)
+    const part=s.parts[0]
+    if(s.parts.length===1&&part.whole)setClips(prev=>({...prev,[part.lane]:part.source}))
+  }
+  return {packet,clips,store}
+}
 export type Tools=ReturnType<typeof trackTools>
 export function trackTools(frames:Design[],score:Score|undefined,focus:Focus,playhead:()=>number,playing:boolean,
   write:(score:Score,group?:string)=>void,
   go:(lane:Lane,t:number,pose?:boolean)=>void,
-  preview:(range:PreviewRange)=>void,loop:PreviewRange|undefined,mouseTab:MouseTab,setMouseTab:(tab:MouseTab)=>void){
+  preview:(range:PreviewRange)=>void,loop:PreviewRange|undefined,mouseTab:MouseTab,setMouseTab:(tab:MouseTab)=>void,
+  clipboard:ReturnType<typeof useTrackClipboard>){
   const time=playhead()
   const {total,spans}=schedule(frames)
   const lane=isLane(focus)?focus:'move'
@@ -41,10 +56,13 @@ export function trackTools(frames:Design[],score:Score|undefined,focus:Focus,pla
   function change(next:Region,t=time,group?:string,pose=false){
     if(r)put(lane,r,next,t,group&&r.start+':'+group,pose)
   }
+  function copyClip(r:Region){
+    clipboard.store(collect({[lane]:[r]},new Set(allMarks(r)))!)
+  }
   function trim(key:Lane,old:Region,mode:Parameters<typeof trimRegion>[1],value:number,duplicate=false,gesture=''){
     const next=trimRegion(old,mode,value,total)
     const at=mode==='start'?next.start:mode==='move'?(next.start+next.end)/2:next.end
-    put(key,duplicate?undefined:old,next,at,'trim'+mode+gesture)
+    put(key,duplicate?undefined:old,duplicate?structuredClone(next):next,at,'trim'+mode+gesture)
   }
   function add(t=time){
     const nextStart=list.find(c=>c.start>t)?.start??total
@@ -152,6 +170,6 @@ export function trackTools(frames:Design[],score:Score|undefined,focus:Focus,pla
     put('pointer',c,withEvents(c,c.mouse.events.filter((_,i)=>i!==n)),cueTime(c,c.mouse.events[n]))
   }
   return {time,playhead,playing,total,spans,lane,items,list,r,i,k,inside,neighbor,change,trim,add,remove,
-    frames,score,useRecording,cue,mouseTab,setMouseTab,applyPath,holdPoint,placePoint,selectCue,addMouseCue,moveCue,removeCue,
+    frames,score,write,clipboard,copyClip,useRecording,cue,mouseTab,setMouseTab,applyPath,holdPoint,placePoint,selectCue,addMouseCue,moveCue,removeCue,
     split,merge,editKey,toggleKey,keyAt,retimeKey,go,preview,loop}
 }

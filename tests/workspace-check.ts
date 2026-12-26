@@ -138,6 +138,26 @@ async function check(frame:HTMLIFrameElement){
     }
   }
   report.value+='通过 '+count+' 项布局检查'
+  await click('跨幕示例')
+  await click('选整段')
+  const picked=()=>doc.querySelectorAll('.key-dot[data-picked]').length
+  if(picked()!==6)throw Error('未选中跨幕运镜的 6 个关键帧')
+  await click('复制关键帧')
+  await click('粘至预设')
+  await until('.paste-menu .choice')
+  await click('适配时长')
+  doc.querySelectorAll<HTMLButtonElement>('.paste-menu .choice')[3].click()
+  // Cmd-Z must work immediately, even while the menu is fading out.
+  await pause()
+  const key=(code:string)=>el('.clip-grid')!.dispatchEvent(new win.KeyboardEvent('keydown',{
+    key:code.slice(3).toLowerCase(),code,metaKey:true,bubbles:true,cancelable:true
+  }))
+  const start=()=>parseFloat(el('.lane-move .picked-span')!.style.left)
+  if(picked()!==6||Math.abs(start()-70)>.01)throw Error('粘贴没有对齐到第四幕')
+  key('KeyZ')
+  await pause()
+  if(picked()||doc.querySelectorAll('.lane-move .region').length!==3)throw Error('批量粘贴撤销失败')
+  report.value+='\n通过整段运镜选择、适配预设和撤销检查'
 }
 
 button.onclick=async()=>{

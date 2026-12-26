@@ -10,7 +10,7 @@ import { type Focus, atTime, join, projectTime } from './art/timeline'
 import { NumericEdit } from './ui/NumberInput'
 import { useWorkspace } from './ui/Workspace'
 import { keyframeExample, mouseExample } from './art/example'
-import { trackTools, type MouseTab, type PreviewRange } from './ui/trackTools'
+import { trackTools, useTrackClipboard, type MouseTab, type PreviewRange } from './ui/trackTools'
 import { fitScore, regions, sample, type Region } from './art/score'
 import type { FramingPoint } from './art/framing'
 import { actionTime } from './art/story'
@@ -216,6 +216,7 @@ function App(){
       (['paintText','text','volumeFrom','volumeTo','actionRate','slideAngle','cameraSpeed','speed','actors','shot','ease'] as const).find(key=>patch[key]!==undefined)
     edit(patch,group)
   }
+  const clipboard=useTrackClipboard()
   const tracks=frames?trackTools(frames,program.score,focus,()=>projectTime(frames,elapsed.current,program.speed),playing,
     (score,group)=>editProgram({score},group),
     (lane,t,pose)=>{
@@ -229,7 +230,7 @@ function App(){
       seek(p.index,p.fraction,true)
       repeat({start:range.start,end:range.end})
       play(true)
-    },loop,mouseTab,setMouseTab):undefined
+    },loop,mouseTab,setMouseTab,clipboard):undefined
   function selectTab(key:Focus){
     if(loop)play(false)
     clearPreview()
@@ -265,7 +266,7 @@ function App(){
   useEffect(()=>{
     function key(e:KeyboardEvent) {
       if(e.defaultPrevented||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return
-      if(sheet||(e.target instanceof HTMLInputElement&&e.target.type!=='range')||document.querySelector('[role=dialog]'))return
+      if(sheet||(e.target instanceof HTMLInputElement&&e.target.type!=='range')||document.querySelector('[role=dialog]:not(.popover[data-ending-style])'))return
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z') {
         e.preventDefault()
         historyStep(e.shiftKey?'redo':'undo')

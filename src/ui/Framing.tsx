@@ -125,7 +125,7 @@ export function TrackPanel({tools:t,copied,copy}:{tools:Tools;copied?:Region;cop
       {lane==='pointer'&&<MousePanel tools={t}/>}
       <div className={'frame-actions'+(lane==='move'?' with-pose':'')}>
         <button title="复制本段参数和关键帧" aria-label={lane==='move'?'复制取景':'复制参数'} onClick={()=>{copy(r);toast.success('已复制'+name+'和关键帧')}}><Copy/>复制</button>
-        <button title="粘贴参数和关键帧" aria-label={lane==='move'?'粘贴取景':'粘贴参数'} disabled={!copied} onClick={()=>copied&&t.change({...copied,start,end})}><ClipboardPaste/>粘贴</button>
+        <button title="粘贴参数和关键帧" aria-label={lane==='move'?'粘贴取景':'粘贴参数'} disabled={!copied} onClick={()=>copied&&t.change(structuredClone({...copied,start,end}))}><ClipboardPaste/>粘贴</button>
         {lane==='move'&&<>
         <button aria-label="互换首尾" title="倒排取景关键帧" onClick={()=>t.change({...r,keys:r.keys.slice().reverse().map((p,j)=>{
           const curve=r.keys[r.keys.length-2-j]?.curve
